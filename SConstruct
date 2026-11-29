@@ -144,6 +144,7 @@ common_sources = [
     "src/fpmath/atan2.c",
     "src/fpmath/sincos.c",
     "src/fpmath/exact.cpp",
+    "src/fpmath/gay_dtoa.c",
     "src/fpmath/strtod.cpp",
 ]
 stl_mock_sources = [
@@ -189,6 +190,8 @@ run_single_design_libs = [
 
 common_include = [
     "include",
+    # Gay's dtoa.c, included unmodified by src/fpmath/gay_dtoa.c
+    "third_party/gay_dtoa",
 ]
 wasm_include = [
     "arch/wasm/include",

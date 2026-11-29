@@ -16,8 +16,8 @@ int fp_strtod(const char *str, int len, double *res);
  * default, which matches the original game. */
 extern int fp_exact_load;
 extern int fp_exact_save;
-/* correctly rounded (round half to even); returns -1 if it can't decide, e.g.
- * more than 400 significant digits */
+/* correctly rounded (round half to even); returns -1 if str is not entirely a
+ * plain number, so the caller can fall back */
 int fp_strtod_exact(const char *str, int len, double *res);
 /* writes the shortest decimal that fp_strtod_exact reads back as v; buf needs
  * 40 bytes. Returns the length. */
