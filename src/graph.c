@@ -497,6 +497,17 @@ static void add_rod(struct design *design, struct block *block,
   shape->rod.to = j1;
   shape->rod.to_att = att1;
   shape->rod.width = (xml_block->type == XML_SOLID_ROD ? 8 : 4);
+
+  /* keep what the design said; the endpoints above were computed from it */
+  shape->rod.has_exact = true;
+  shape->rod.exact_x = xml_block->position.x;
+  shape->rod.exact_y = xml_block->position.y;
+  shape->rod.exact_length = xml_block->width;
+  shape->rod.exact_angle = xml_block->rotation;
+  shape->rod.exact_ends[0] = j0->x;
+  shape->rod.exact_ends[1] = j0->y;
+  shape->rod.exact_ends[2] = j1->x;
+  shape->rod.exact_ends[3] = j1->y;
 }
 
 const double wheel_inner_dx[4] = {20.0, 0.0, -20.0, 0.0};

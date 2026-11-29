@@ -93,6 +93,14 @@ struct rod {
   struct attach_node *to_att;
   double width; /* cross-section thickness (not length): 4.0 for water rods, 8.0
                    for solid rods */
+  /* The rod's centre, length and angle exactly as loaded (#59), for saving
+   * only: the simulation derives a rod from its endpoints, as the original
+   * game does. get_save_shell uses these while both endpoints still equal
+   * exact_ends (x0, y0, x1, y1, taken at load); once either end moves, the
+   * derived values are saved. */
+  bool has_exact;
+  double exact_x, exact_y, exact_length, exact_angle;
+  double exact_ends[4];
 };
 
 struct wheel {
@@ -291,6 +299,8 @@ void free_world(b2World *world, struct design *design);
 
 void step(struct b2World *world);
 void get_shell(struct shell *shell, struct shape *shape);
+/* get_shell, but a rod untouched since load gives its loaded values (#59) */
+void get_save_shell(struct shell *shell, struct shape *shape);
 /* offsets of a wheel's inner joints from its centre, in inner[] order */
 extern const double wheel_inner_dx[4];
 extern const double wheel_inner_dy[4];

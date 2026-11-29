@@ -119,6 +119,21 @@ void get_shell(struct shell *shell, struct shape *shape) {
   }
 }
 
+void get_save_shell(struct shell *shell, struct shape *shape) {
+  get_shell(shell, shape);
+  if (shape->type != SHAPE_ROD || !shape->rod.has_exact)
+    return;
+  struct rod *rod = &shape->rod;
+  if (rod->from->x != rod->exact_ends[0] ||
+      rod->from->y != rod->exact_ends[1] || rod->to->x != rod->exact_ends[2] ||
+      rod->to->y != rod->exact_ends[3])
+    return; /* an endpoint moved since load */
+  shell->rect.w = rod->exact_length;
+  shell->x = rod->exact_x;
+  shell->y = rod->exact_y;
+  shell->angle = rod->exact_angle;
+}
+
 void gen_block(b2World *world, struct block *block) {
   struct material *mat = block->material;
   struct shell shell;

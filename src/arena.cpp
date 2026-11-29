@@ -1687,6 +1687,7 @@ void mouse_down_rod(struct arena *arena, float x, float y) {
   block->shape.rod.to = j1;
   block->shape.rod.to_att = att1;
   block->shape.rod.width = solid ? 8.0 : 4.0;
+  block->shape.rod.has_exact = false; // derived from the endpoints (#59)
   adjust_new_rod(&block->shape.rod);
 
   block->material = solid ? &solid_rod_material : &water_rod_material;
