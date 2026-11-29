@@ -308,18 +308,22 @@ static void add_box(struct design *design, struct block *block,
   append_joint(&design->joints, shape->box.corners[3]);
 }
 
-static void get_rod_endpoints(struct xml_block *xml_block, double *x0,
-                              double *y0, double *x1, double *y1) {
-  double w_half = xml_block->width / 2;
-  double cw = fp_cos(xml_block->rotation) * w_half;
-  double sw = fp_sin(xml_block->rotation) * w_half;
-  double x = xml_block->position.x;
-  double y = xml_block->position.y;
+void rod_endpoints(double x, double y, double length, double rotation,
+                   double *x0, double *y0, double *x1, double *y1) {
+  double w_half = length / 2;
+  double cw = fp_cos(rotation) * w_half;
+  double sw = fp_sin(rotation) * w_half;
 
   *x0 = x - cw;
   *y0 = y - sw;
   *x1 = x + cw;
   *y1 = y + sw;
+}
+
+static void get_rod_endpoints(struct xml_block *xml_block, double *x0,
+                              double *y0, double *x1, double *y1) {
+  rod_endpoints(xml_block->position.x, xml_block->position.y, xml_block->width,
+                xml_block->rotation, x0, y0, x1, y1);
 }
 
 int get_block_joints(struct block *block, struct joint **res) {
@@ -499,15 +503,14 @@ static void add_rod(struct design *design, struct block *block,
   shape->rod.width = (xml_block->type == XML_SOLID_ROD ? 8 : 4);
 
   /* keep what the design said; the endpoints above were computed from it */
-  shape->rod.has_exact = true;
-  shape->rod.exact_x = xml_block->position.x;
-  shape->rod.exact_y = xml_block->position.y;
-  shape->rod.exact_length = xml_block->width;
-  shape->rod.exact_angle = xml_block->rotation;
-  shape->rod.exact_ends[0] = j0->x;
-  shape->rod.exact_ends[1] = j0->y;
-  shape->rod.exact_ends[2] = j1->x;
-  shape->rod.exact_ends[3] = j1->y;
+  shape->rod.x = xml_block->position.x;
+  shape->rod.y = xml_block->position.y;
+  shape->rod.length = xml_block->width;
+  shape->rod.angle = xml_block->rotation;
+  shape->rod.ends[0] = j0->x;
+  shape->rod.ends[1] = j0->y;
+  shape->rod.ends[2] = j1->x;
+  shape->rod.ends[3] = j1->y;
 }
 
 const double wheel_inner_dx[4] = {20.0, 0.0, -20.0, 0.0};
@@ -839,6 +842,41 @@ void merge_design(struct design *dst, struct design *src) {
 
   dst->modcount++;
   recalculate_design_checksum(dst);
+}
+
+/* Put the joint list in the order loading a design creates joints in: block by
+ * block, a rod's ends, a wheel's centre then spokes then inner joints, a goal
+ * box's centre then corners (#59). The editor creates them in other orders
+ * (e.g. when a wheel is moved off a joint), and the order is part of what the
+ * checksum hashes, so a saved and loaded design would not equal the edited
+ * one. */
+void reorder_joints(struct design *design) {
+  struct joint_list ordered = {NULL, NULL};
+  struct block *block;
+  struct joint *joint;
+  int i;
+
+  for (joint = design->joints.head; joint; joint = joint->next)
+    joint->_checksum_uid = 0; /* scratch: 1 once placed */
+
+  for (block = design->design_blocks.head; block; block = block->next) {
+    struct joint *seq[MAX_BLOCK_JOINTS];
+    int n = get_block_joints(block, seq);
+
+    for (i = 0; i < n; i++) {
+      if (!seq[i] || seq[i]->_checksum_uid)
+        continue;
+      seq[i]->_checksum_uid = 1;
+      remove_joint(&design->joints, seq[i]);
+      append_joint(&ordered, seq[i]);
+    }
+  }
+
+  while ((joint = design->joints.head)) { /* not reachable from any block */
+    remove_joint(&design->joints, joint);
+    append_joint(&ordered, joint);
+  }
+  design->joints = ordered;
 }
 
 void free_design(struct design *design) {

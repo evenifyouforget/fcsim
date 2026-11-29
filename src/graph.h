@@ -93,14 +93,15 @@ struct rod {
   struct attach_node *to_att;
   double width; /* cross-section thickness (not length): 4.0 for water rods, 8.0
                    for solid rods */
-  /* The rod's centre, length and angle exactly as loaded (#59), for saving
-   * only: the simulation derives a rod from its endpoints, as the original
-   * game does. get_save_shell uses these while both endpoints still equal
-   * exact_ends (x0, y0, x1, y1, taken at load); once either end moves, the
-   * derived values are saved. */
-  bool has_exact;
-  double exact_x, exact_y, exact_length, exact_angle;
-  double exact_ends[4];
+  /* The rod's centre, length and angle (#59). A loaded rod keeps exactly the
+   * values in the design, and a saved rod writes them, so saving and loading
+   * does not change a rod. The simulation does not use them: it derives the
+   * rod from its endpoints, as the original game does (get_shell).
+   * `ends` (x0, y0, x1, y1) are the endpoints these values belong to. When the
+   * endpoints are somewhere else the rod was edited, and normalize_design
+   * recomputes the values. */
+  double x, y, length, angle;
+  double ends[4];
 };
 
 struct wheel {
@@ -299,8 +300,20 @@ void free_world(b2World *world, struct design *design);
 
 void step(struct b2World *world);
 void get_shell(struct shell *shell, struct shape *shape);
-/* get_shell, but a rod untouched since load gives its loaded values (#59) */
+/* the two ends of a rod of this centre, length and angle, as the loader
+ * computes them */
+void rod_endpoints(double x, double y, double length, double rotation,
+                   double *x0, double *y0, double *x1, double *y1);
+/* get_shell, but a rod gives its stored centre, length and angle (#59) */
 void get_save_shell(struct shell *shell, struct shape *shape);
+/* Call after every edit. Recomputes the stored values of rods whose endpoints
+ * moved, puts each free rod end exactly where loading the saved design would
+ * put it, and puts the joint list in the order loading creates, so that save
+ * followed by load changes nothing (#59). */
+void normalize_design(struct design *design);
+void reorder_joints(struct design *design);
+/* take a rod's values from its current endpoints */
+void rod_set_geometry_from_ends(struct rod *rod);
 /* offsets of a wheel's inner joints from its centre, in inner[] order */
 extern const double wheel_inner_dx[4];
 extern const double wheel_inner_dy[4];

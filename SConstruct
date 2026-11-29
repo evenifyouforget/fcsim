@@ -143,6 +143,7 @@ common_sources = [
     "src/box2d/b2World.cpp",
     "src/fpmath/atan2.c",
     "src/fpmath/sincos.c",
+    "src/fpmath/exact.cpp",
     "src/fpmath/strtod.cpp",
 ]
 stl_mock_sources = [
