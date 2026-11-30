@@ -15,6 +15,7 @@
 #include "../src/interval.h"
 
 extern "C" {
+#include "../src/arena.h"
 #include "../src/graph.h"
 #include "../src/xml.h"
 }
@@ -991,6 +992,353 @@ static int exact_save_flag(arena *) {
   free_design(d);
   return res;
 }
+// ---- #59: saving and loading must commute with editing -------------------
+//
+//   design1 -> edit1 -> design2 -> edit2 -> design3
+//     | saveload1         | saveload2         | saveload3
+//   design1 -> edit1 -> design2 -> edit2 -> design3
+//
+// N is an exact save followed by an exact load. Two things are tested: N
+// leaves every design the editor can reach unchanged, and a chain of edits
+// ends in the same design wherever a save and load is put into it.
+
+// exact save then exact load: the design the next session would see
+static design *save_and_load(design *d) {
+  char user[] = "u", name[] = "n", desc[] = "d";
+  int old_save = fp_exact_save, old_load = fp_exact_load;
+  fp_exact_save = 1;
+  char *saved = export_design(d, user, name, desc);
+  fp_exact_save = old_save;
+  std::string xml = server_translate(saved);
+  free(saved);
+  fp_exact_load = 1;
+  design *n = load_xml_design(xml.data(), xml.size());
+  fp_exact_load = old_load;
+  return n;
+}
+
+static std::string saved_text(design *d) {
+  char user[] = "u", name[] = "n", desc[] = "d";
+  int old_save = fp_exact_save;
+  fp_exact_save = 1;
+  char *saved = export_design(d, user, name, desc);
+  fp_exact_save = old_save;
+  std::string text = saved;
+  free(saved);
+  return text;
+}
+
+// replaces the arena's design (taking ownership of d)
+static void install_design(arena *a, design *d) {
+  int modcount = a->design.modcount;
+  if (a->world)
+    free_world(a->world, &a->design);
+  design *old = (design *)malloc(sizeof(design));
+  *old = a->design;
+  free_design(old);
+  a->design = *d;
+  free(d);
+  a->design.modcount = modcount + 1000; // makes the hit-test cache refresh
+  a->world = gen_world(&a->design);
+  a->hover_joint = nullptr;
+  a->hover_block = nullptr;
+  a->new_block = nullptr;
+  a->move_orig_joint = nullptr;
+  a->move_orig_block = nullptr;
+  a->state = STATE_NORMAL;
+}
+
+// the editor state a chain of edits starts from (panning moves the view, so a
+// chain must not inherit the previous chain's)
+static void reset_editor_view(arena *a) {
+  a->view.x = 0;
+  a->view.y = 0;
+  a->view.scale = 0.5f;
+}
+
+static void to_pixel(arena *a, double wx, double wy, int *px, int *py) {
+  *px = (int)(((wx - a->view.x) / a->view.scale + a->view.width) / 2);
+  *py = (int)(((wy - a->view.y) / a->view.scale + a->view.height) / 2);
+}
+
+struct edit_rng {
+  uint64_t state;
+  uint64_t next() {
+    state = state * 6364136223846793005ull + 1442695040888963407ull;
+    return state >> 20;
+  }
+  double range(double lo, double hi) {
+    return lo + (hi - lo) * (double)(next() % 100000) / 100000.0;
+  }
+};
+
+// a point to start an edit at: an existing joint, a block, or open ground.
+// Always three draws, so the same seed makes the same choices in any design.
+static void pick_point(arena *a, edit_rng &r, double *x, double *y) {
+  uint64_t kind = r.next() % 10, k = r.next();
+  double ox = r.range(-300, 300), oy = r.range(-300, 300);
+  *x = ox;
+  *y = oy;
+  if (kind < 5) {
+    int n = 0;
+    for (joint *j = a->design.joints.head; j; j = j->next)
+      n++;
+    if (n) {
+      int want = (int)(k % n);
+      for (joint *j = a->design.joints.head; j; j = j->next, want--) {
+        if (want == 0) {
+          *x = j->x;
+          *y = j->y;
+        }
+      }
+    }
+  } else if (kind < 8) {
+    int n = 0;
+    for (block *b = a->design.design_blocks.head; b; b = b->next)
+      n++;
+    if (n) {
+      int want = (int)(k % n);
+      for (block *b = a->design.design_blocks.head; b; b = b->next, want--) {
+        if (want == 0) {
+          shell sh;
+          get_shell(&sh, &b->shape);
+          *x = sh.x;
+          *y = sh.y;
+        }
+      }
+    }
+  }
+}
+
+// The editor attaches a rod end only to a joint close under the cursor, but
+// loading snaps a rod end to any joint of a block the rod is attached to
+// within 10 units. So a rod with one end on a block and the other end left
+// free within 10 units of another joint of that block can't be saved: it
+// would load with that end attached. That's a limit of the file format and
+// the editor's attach radius, independent of #59, so such designs are skipped.
+static bool near_block_joint(block *other, joint *end) {
+  joint *seq[MAX_BLOCK_JOINTS];
+  int cnt = get_block_joints(other, seq);
+  for (int i = 0; i < cnt; i++) {
+    if (!seq[i] || seq[i] == end)
+      continue;
+    double dx = seq[i]->x - end->x, dy = seq[i]->y - end->y;
+    if (dx * dx + dy * dy <= 100.0)
+      return true;
+  }
+  return false;
+}
+
+static bool loader_would_snap(design *d) {
+  for (block *b = d->design_blocks.head; b; b = b->next) {
+    if (b->shape.type != SHAPE_ROD)
+      continue;
+    joint *ends[2] = {b->shape.rod.from, b->shape.rod.to};
+    for (int e = 0; e < 2; e++) {
+      for (int k = 0; k < 2; k++) {
+        if (ends[k]->gen && ends[k]->gen != b &&
+            near_block_joint(ends[k]->gen, ends[e]))
+          return true;
+        for (attach_node *n = ends[k]->att.head; n; n = n->next)
+          if (n->block != b && near_block_joint(n->block, ends[e]))
+            return true;
+      }
+    }
+  }
+  return false;
+}
+
+enum edit_op { OP_ROD, OP_WHEEL, OP_MOVE, OP_DELETE, OP_COUNT };
+
+static void apply_edit(arena *a, edit_rng &r) {
+  // editor state that isn't part of the design (which joint was hovered, the
+  // sticky hit-test candidates) must not decide what an edit does
+  a->hover_joint = nullptr;
+  a->hover_block = nullptr;
+  a->design.modcount++;
+  edit_op op = (edit_op)(r.next() % OP_COUNT);
+  double x, y;
+  pick_point(a, r, &x, &y);
+  double dx = r.range(-90, 90), dy = r.range(-90, 90);
+  int px, py, qx, qy;
+  if (getenv("EDIT_TRACE")) {
+    static const char *const NAMES[] = {"rod", "wheel", "move", "delete"};
+    printf("  edit: %s at (%.1f, %.1f) by (%.1f, %.1f)\n", NAMES[op], x, y, dx,
+           dy);
+  }
+  to_pixel(a, x, y, &px, &py);
+  to_pixel(a, x + dx, y + dy, &qx, &qy);
+  switch (op) {
+  case OP_ROD:
+  case OP_WHEEL:
+    press(a, op == OP_ROD ? KEY_R : KEY_U);
+    move(a, px, py);
+    frame(a);
+    mouse_down(a);
+    move(a, qx, qy);
+    mouse_up(a);
+    break;
+  case OP_MOVE:
+    press(a, KEY_M);
+    move(a, px, py);
+    frame(a);
+    mouse_down(a);
+    move(a, qx, qy);
+    mouse_up(a);
+    break;
+  case OP_DELETE:
+    arena_key_down_event(a, KEY_CTRL);
+    move(a, px, py);
+    frame(a);
+    mouse_down(a);
+    mouse_up(a);
+    arena_key_up_event(a, KEY_CTRL);
+    break;
+  }
+  frame(a);
+}
+
+struct edit_base {
+  const char *name;
+  const char *file; // null: the built-in fixture
+};
+
+static const edit_base EDIT_BASES[] = {
+    {"jointed fixture", nullptr},
+    {"D12729426", "test/designs/D12729426.xml"},
+    {"D12707965", "test/designs/D12707965.xml"},
+};
+
+static design *load_edit_base(const edit_base &base) {
+  if (!base.file)
+    return load_xml_design(JOINTED_XML, sizeof(JOINTED_XML) - 1);
+  std::string xml = read_file(base.file);
+  return load_xml_design(xml.data(), xml.size());
+}
+
+static int same_design(design *x, design *y, const char *what, int seed,
+                       int step) {
+  if (diff_designs(x, y) != 0) {
+    printf("%s (seed %d, edit %d): designs differ\n", what, seed, step);
+    return 1;
+  }
+  return 0;
+}
+
+// EDIT_SEEDS=n and EDIT_STEPS=n search harder than the default, for local runs
+static int env_int(const char *name, int fallback) {
+  const char *v = getenv(name);
+  return v ? atoi(v) : fallback;
+}
+
+// N changes nothing in a design the editor produced
+static int edit_save_is_fixed(arena *a) {
+  init(a);
+  int res = 0;
+  for (const edit_base &base : EDIT_BASES) {
+    for (int seed = 1; seed <= env_int("EDIT_SEEDS", 12) && !res; seed++) {
+      reset_editor_view(a);
+      install_design(a, load_edit_base(base));
+      if (getenv("EDIT_TRACE"))
+        printf("== %s seed %d\n", base.name, seed);
+      edit_rng r = {(uint64_t)seed * 7919};
+      for (int step = 1; step <= env_int("EDIT_STEPS", 6) && !res; step++) {
+        apply_edit(a, r);
+        if (loader_would_snap(&a->design))
+          break;
+        design *snap = clean_copy_design(&a->design);
+        design *n = save_and_load(snap);
+        res |= same_design(snap, n, base.name, seed, step);
+        if (!res && saved_text(snap) != saved_text(n)) {
+          printf("%s (seed %d, edit %d): saving again gave different text\n",
+                 base.name, seed, step);
+          res = 1;
+        }
+        free_design(n);
+        free_design(snap);
+      }
+    }
+  }
+  return res;
+}
+
+// runs `edits` edits from the base design, doing a save and load before edit
+// number `at` (0-based; `edits` means after the last one; -1 never)
+static design *run_chain(arena *a, const edit_base &base, int seed, int edits,
+                         int at, std::vector<design *> *snaps = nullptr) {
+  reset_editor_view(a);
+  install_design(a, load_edit_base(base));
+  edit_rng r = {(uint64_t)seed * 104729};
+  for (int step = 0; step <= edits; step++) {
+    if (step == at) {
+      design *snap = clean_copy_design(&a->design);
+      install_design(a, save_and_load(snap));
+      free_design(snap);
+    }
+    if (step < edits) {
+      apply_edit(a, r);
+      if (snaps)
+        snaps->push_back(clean_copy_design(&a->design));
+      if (loader_would_snap(&a->design))
+        return nullptr;
+    }
+  }
+  return clean_copy_design(&a->design);
+}
+
+// the chains of the diagram: the end result doesn't depend on where, or
+// whether, a save and load happened
+static int edit_save_commutes(arena *a) {
+  init(a);
+  int res = 0;
+  const int EDITS = env_int("EDIT_STEPS", 4);
+  for (const edit_base &base : EDIT_BASES) {
+    for (int seed = 1; seed <= env_int("EDIT_SEEDS", 8) && !res; seed++) {
+      std::vector<design *> plain_snaps;
+      design *plain = run_chain(a, base, seed, EDITS, -1, &plain_snaps);
+      for (int at = 0; at <= EDITS && !res; at++) {
+        std::vector<design *> with_snaps;
+        design *with = run_chain(a, base, seed, EDITS, at, &with_snaps);
+        quiet_diffs = true;
+        int final_differs = plain && with && diff_designs(plain, with) != 0;
+        quiet_diffs = false;
+        if (final_differs) {
+          for (size_t i = 0; i < with_snaps.size() && i < plain_snaps.size();
+               i++) {
+            quiet_diffs = true;
+            int differs = diff_designs(plain_snaps[i], with_snaps[i]);
+            quiet_diffs = false;
+            if (differs) {
+              printf("first difference after edit %zu, save/load at %d\n", i,
+                     at);
+              diff_designs(plain_snaps[i], with_snaps[i]);
+              break;
+            }
+          }
+        }
+        for (design *x : with_snaps)
+          free_design(x);
+        if (!plain || !with) {
+          if (!plain != !with) {
+            printf("%s (seed %d, at %d): only one chain was skipped\n",
+                   base.name, seed, at);
+            res = 1;
+          }
+        } else {
+          res |= same_design(plain, with, base.name, seed, at);
+        }
+        if (with)
+          free_design(with);
+      }
+      for (design *x : plain_snaps)
+        free_design(x);
+      if (plain)
+        free_design(plain);
+    }
+  }
+  return res;
+}
+
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -1012,6 +1360,8 @@ static const scenario SCENARIOS[] = {
     {"xml_round_trip_shapes", xml_round_trip_shapes},
     {"xml_round_trip_jointed", xml_round_trip_jointed},
     {"xml_round_trip_designs", xml_round_trip_designs},
+    {"edit_save_is_fixed", edit_save_is_fixed},
+    {"edit_save_commutes", edit_save_commutes},
 };
 
 int main(int argc, char **argv) {
