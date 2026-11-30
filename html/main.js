@@ -730,6 +730,12 @@ function init_module(results) {
 
   inst = module.instance;
 
+  // exact number handling for loading and saving (#59), off by default
+  inst.exports.set_exact(
+    params.get("exactLoad") === "1" ? 1 : 0,
+    params.get("exactSave") === "1" ? 1 : 0,
+  );
+
   for (let i = 1; i < results.length; ++i) {
     let buffer = results[i];
 

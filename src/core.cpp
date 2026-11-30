@@ -1,6 +1,7 @@
 #include "arena.hpp"
 #include "gl.h"
 #include "text.h"
+#include <fpmath/fpmath.h>
 
 struct arena the_arena;
 
@@ -27,6 +28,12 @@ void resize(int w, int h) {
   glViewport(0, 0, w, h);
 
   arena_size_event(&the_arena, w, h);
+}
+
+/* Exact numbers for loading and saving designs (#59). Call before init. */
+void set_exact(int load, int save) {
+  fp_exact_load = load;
+  fp_exact_save = save;
 }
 
 void init(char *xml, int len, int expect_checksum) {
