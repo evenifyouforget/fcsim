@@ -7,8 +7,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
+#include "../include/fpmath/fpmath.h"
 #include "../src/arena.hpp"
 #include "../src/interval.h"
 
@@ -396,6 +398,89 @@ static int rod_saves_loaded_values(arena *) {
   return res;
 }
 
+// ---- #59: exact number parsing --------------------------------------------
+
+// A tiny deterministic generator, so a failure repeats exactly
+struct number_rng {
+  uint64_t state;
+  uint64_t next() {
+    state = state * 6364136223846793005ull + 1442695040888963407ull;
+    return state >> 20;
+  }
+};
+
+static uint64_t double_bits(double d) {
+  uint64_t b;
+  memcpy(&b, &d, sizeof b);
+  return b;
+}
+
+// fp_strtod_exact is correctly rounded, so it agrees with libc's strtod
+static int exact_strtod_matches_libc(arena *) {
+  number_rng r = {12345};
+  int res = 0;
+  for (int i = 0; i < 200000 && res < 5; i++) {
+    char text[100];
+    int digits = 1 + (int)(r.next() % 25), o = 0;
+    if (r.next() & 1)
+      text[o++] = '-';
+    for (int k = 0; k < digits; k++)
+      text[o++] = (char)('0' + r.next() % 10);
+    if (r.next() & 1) {
+      text[o++] = '.';
+      for (int k = 0, f = 1 + (int)(r.next() % 20); k < f; k++)
+        text[o++] = (char)('0' + r.next() % 10);
+    }
+    if (r.next() & 1)
+      o += snprintf(text + o, sizeof text - o, "e%d",
+                    (int)(r.next() % 700) - 350);
+    text[o] = 0;
+    double got = 0;
+    if (fp_strtod_exact(text, o, &got) != 0 ||
+        double_bits(got) != double_bits(strtod(text, nullptr))) {
+      printf("%s: exact %.17g, libc %.17g\n", text, got, strtod(text, nullptr));
+      res++;
+    }
+  }
+  // values that need correct rounding: 29% of doubles don't read back from 17
+  // digits with Flash's parser
+  const char *hard[] = {"10.189189189189189",
+                        "8.3e26",
+                        "6.3876e-16",
+                        "2.2250738585072011e-308",
+                        "4.9406564584124654e-324",
+                        "1.7976931348623157e308",
+                        "9007199254740993"};
+  for (const char *text : hard) {
+    double got = 0;
+    if (fp_strtod_exact(text, (int)strlen(text), &got) != 0 ||
+        double_bits(got) != double_bits(strtod(text, nullptr))) {
+      printf("%s: wrong\n", text);
+      res++;
+    }
+  }
+  return res != 0;
+}
+
+// anything that is not entirely a number is left to the caller (which falls
+// back to the Flash-style parser)
+static int exact_strtod_rejects_text(arena *) {
+  const char *bad[] = {"", "abc", "1e", "1.2.3", "1 ", "--1", "1e+", "0x10"};
+  double got = 0;
+  int res = 0;
+  for (const char *text : bad) {
+    if (fp_strtod_exact(text, (int)strlen(text), &got) == 0) {
+      printf("'%s' should not parse\n", text);
+      res = 1;
+    }
+  }
+  std::string too_long(600, '1');
+  if (fp_strtod_exact(too_long.data(), (int)too_long.size(), &got) == 0) {
+    printf("a 600 digit number should be left to the caller\n");
+    res = 1;
+  }
+  return res;
+}
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -407,6 +492,8 @@ static const scenario SCENARIOS[] = {
     {"move_after_delete", move_after_delete},
     {"clean_copy_rod_joints", clean_copy_rod_joints},
     {"rod_saves_loaded_values", rod_saves_loaded_values},
+    {"exact_strtod_matches_libc", exact_strtod_matches_libc},
+    {"exact_strtod_rejects_text", exact_strtod_rejects_text},
 };
 
 int main(int argc, char **argv) {

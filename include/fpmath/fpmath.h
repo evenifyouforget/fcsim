@@ -10,6 +10,11 @@ double fp_cos(double x);
 double fp_atan2(double y, double x);
 int fp_strtod(const char *str, int len, double *res);
 
+/* Exact number parsing (#59), used by exact load mode. */
+/* correctly rounded (round half to even); returns -1 if str is not entirely a
+ * plain number, so the caller can fall back */
+int fp_strtod_exact(const char *str, int len, double *res);
+
 #ifdef __cplusplus
 }
 #endif
