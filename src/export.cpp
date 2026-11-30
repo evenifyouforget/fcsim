@@ -189,7 +189,7 @@ void _append_block(struct str *str, struct block *block) {
   if (!name)
     return;
 
-  get_shell(&shell, &block->shape);
+  get_save_shell(&shell, &block->shape);
 
   append_str(str, "<");
   append_str(str, name);

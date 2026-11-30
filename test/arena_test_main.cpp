@@ -311,6 +311,90 @@ static int clean_copy_rod_joints(arena *) {
   free_design(copy);
   return res;
 }
+// ---- #59: save/load round trip through XML -------------------------------
+
+// A wheel (id 1, radius 30), a goal box (id 3), a rod (id 2) from the wheel
+// centre to the box (a block can only be connected to earlier ones), a second
+// rod (id 4) from the first rod's far end to a point that is not a joint, and a
+// static level block. The rods are not axis-aligned, so the XML
+// centre/length/angle form is lossy for them.
+static const char JOINTED_XML[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><retrieveLevel><level>"
+    "<levelBlocks><StaticRectangle><rotation>0.3</rotation>"
+    "<position><x>-500</x><y>100</y></position>"
+    "<width>200</width><height>40</height></StaticRectangle></levelBlocks>"
+    "<playerBlocks>"
+    "<ClockwiseWheel id=\"1\"><rotation>0.1</rotation>"
+    "<position><x>0</x><y>0</y></position>"
+    "<width>60</width><height>60</height></ClockwiseWheel>"
+    "<JointedDynamicRectangle id=\"3\"><rotation>0.2</rotation>"
+    "<position><x>75.7</x><y>63.9</y></position>"
+    "<width>60</width><height>60</height>"
+    "<goalBlock>true</goalBlock></JointedDynamicRectangle>"
+    "<SolidRod id=\"2\"><rotation>0.7</rotation>"
+    "<position><x>38.3</x><y>32.1</y></position>"
+    "<width>100.1</width><height>8</height>"
+    "<joints><jointedTo>1</jointedTo><jointedTo>3</jointedTo></joints>"
+    "</SolidRod>"
+    "<HollowRod id=\"4\"><rotation>-1.1</rotation>"
+    "<position><x>120.3</x><y>40.2</y></position>"
+    "<width>88.8</width><height>4</height>"
+    "<joints><jointedTo>3</jointedTo></joints></HollowRod>"
+    "</playerBlocks>"
+    "<start><position><x>0</x><y>0</y></position>"
+    "<width>2000</width><height>2000</height></start>"
+    "<end><position><x>5000</x><y>5000</y></position>"
+    "<width>10</width><height>10</height></end>"
+    "</level><levelId>7</levelId></retrieveLevel>";
+
+static design *load_xml_design(const char *xml_text, size_t n) {
+  std::vector<char> xml(xml_text, xml_text + n);
+  struct xml_level level;
+  design *d = (design *)calloc(1, sizeof(design));
+  xml_parse(xml.data(), (int)xml.size(), &level);
+  convert_xml(&level, d);
+  xml_free(&level);
+  return d;
+}
+
+// #59: a loaded rod saves its loaded centre, length and angle, but the
+// simulation (get_shell) still derives them from the endpoints. Moving an
+// endpoint makes the saved values derived too.
+static int rod_saves_loaded_values(arena *) {
+  design *d = load_xml_design(JOINTED_XML, sizeof(JOINTED_XML) - 1);
+  int res = 0;
+  block *rod = nullptr;
+  for (block *b = d->design_blocks.head; b != nullptr; b = b->next) {
+    if (b->shape.type == SHAPE_ROD) {
+      rod = b;
+      break;
+    }
+  }
+  shell derived, saved;
+  get_shell(&derived, &rod->shape);
+  get_save_shell(&saved, &rod->shape);
+  // the fixture's values (0.7 rad, 100.1 long, centre 38.3, 32.1)
+  if (saved.angle != 0.7 || saved.rect.w != 100.1 || saved.x != 38.3 ||
+      saved.y != 32.1) {
+    printf("the rod should save the values it was loaded with\n");
+    res = 1;
+  }
+  if (derived.angle == saved.angle && derived.rect.w == saved.rect.w &&
+      derived.x == saved.x && derived.y == saved.y) {
+    printf("the fixture is no use: the derived rod equals the loaded one\n");
+    res = 1;
+  }
+  rod->shape.rod.to->x += 1;
+  get_shell(&derived, &rod->shape);
+  get_save_shell(&saved, &rod->shape);
+  if (derived.angle != saved.angle || derived.rect.w != saved.rect.w ||
+      derived.x != saved.x || derived.y != saved.y) {
+    printf("a rod with a moved endpoint should save its derived values\n");
+    res = 1;
+  }
+  free_design(d);
+  return res;
+}
 
 struct scenario {
   const char *name;
@@ -322,6 +406,7 @@ static const scenario SCENARIOS[] = {
     {"wheel_after_delete", wheel_after_delete},
     {"move_after_delete", move_after_delete},
     {"clean_copy_rod_joints", clean_copy_rod_joints},
+    {"rod_saves_loaded_values", rod_saves_loaded_values},
 };
 
 int main(int argc, char **argv) {

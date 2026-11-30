@@ -1197,6 +1197,51 @@ void update_body(struct arena *arena, struct block *block) {
   arena->design.modcount++;
 }
 
+/* does this rod place the joint when a design is loaded? The first block
+ * attached to a free joint is the one that creates it (see export.cpp) */
+static bool rod_owns_joint(struct block *block, struct joint *joint) {
+  return joint->gen == NULL && joint->att.head &&
+         joint->att.head->block == block;
+}
+
+// a rod moved a free joint: whatever is derived from it moves with it
+static void set_owned_joint(struct joint *joint, double x, double y) {
+  if (joint->x == x && joint->y == y)
+    return;
+  joint->x = x;
+  joint->y = y;
+  for (struct attach_node *n = joint->att.head; n; n = n->next) {
+    if (n->block->shape.type == SHAPE_WHEEL &&
+        n->block->shape.wheel.center == joint)
+      update_wheel_joints2(&n->block->shape.wheel);
+  }
+}
+
+extern "C" void normalize_design(struct design *design) {
+  for (struct block *block = design->design_blocks.head; block;
+       block = block->next) {
+    if (block->shape.type != SHAPE_ROD)
+      continue;
+    struct rod *rod = &block->shape.rod;
+    double e[4];
+    if (rod->from->x != rod->ends[0] || rod->from->y != rod->ends[1] ||
+        rod->to->x != rod->ends[2] || rod->to->y != rod->ends[3])
+      rod_set_geometry_from_ends(rod);
+    // where loading puts the ends of a rod with these values
+    rod_endpoints(rod->x, rod->y, rod->length, rod->angle, &e[0], &e[1], &e[2],
+                  &e[3]);
+    if (rod_owns_joint(block, rod->from))
+      set_owned_joint(rod->from, e[0], e[1]);
+    if (rod_owns_joint(block, rod->to))
+      set_owned_joint(rod->to, e[2], e[3]);
+    rod->ends[0] = rod->from->x;
+    rod->ends[1] = rod->from->y;
+    rod->ends[2] = rod->to->x;
+    rod->ends[3] = rod->to->y;
+  }
+  reorder_joints(design);
+}
+
 void move_joint(struct arena *arena, struct joint *joint, double x, double y) {
   struct attach_node *node;
 
@@ -1526,11 +1571,13 @@ void arena_mouse_button_up_event(struct arena *arena, int button) {
   case STATE_MOVE:
     mouse_up_move(arena);
     arena->state = STATE_NORMAL;
+    normalize_design(&arena->design); // (#59)
     break;
   case STATE_NEW_ROD:
   case STATE_NEW_WHEEL:
     mouse_up_new_block(arena);
     arena->state = STATE_NORMAL;
+    normalize_design(&arena->design); // (#59)
     break;
   case STATE_RUNNING_PAN:
     arena->state = STATE_RUNNING;
@@ -1688,6 +1735,7 @@ void mouse_down_rod(struct arena *arena, float x, float y) {
   block->shape.rod.to_att = att1;
   block->shape.rod.width = solid ? 8.0 : 4.0;
   adjust_new_rod(&block->shape.rod);
+  rod_set_geometry_from_ends(&block->shape.rod); // (#59)
 
   block->material = solid ? &solid_rod_material : &water_rod_material;
   block->type_id = solid ? FCSIM_SOLID_ROD : FCSIM_ROD;
@@ -1829,7 +1877,7 @@ int design_piece_count(struct block_list *list) {
 }
 
 const int MAX_PIECES_HARD_CAP = 300;
-void mouse_down_tool(struct arena *arena, float x, float y) {
+static void mouse_down_tool_edit(struct arena *arena, float x, float y) {
   if (arena->tool == TOOL_MOVE) {
     mouse_down_move(arena, x, y);
     return;
@@ -1853,6 +1901,11 @@ void mouse_down_tool(struct arena *arena, float x, float y) {
     mouse_down_wheel(arena, x, y);
     return;
   }
+}
+
+void mouse_down_tool(struct arena *arena, float x, float y) {
+  mouse_down_tool_edit(arena, x, y);
+  normalize_design(&arena->design); // (#59)
 }
 
 void arena_mouse_button_down_event(struct arena *arena, int button) {

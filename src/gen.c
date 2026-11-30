@@ -119,6 +119,37 @@ void get_shell(struct shell *shell, struct shape *shape) {
   }
 }
 
+void get_save_shell(struct shell *shell, struct shape *shape) {
+  get_shell(shell, shape);
+  if (shape->type != SHAPE_ROD)
+    return;
+  struct rod *rod = &shape->rod;
+  if (rod->from->x != rod->ends[0] || rod->from->y != rod->ends[1] ||
+      rod->to->x != rod->ends[2] || rod->to->y != rod->ends[3])
+    return; /* edited since the values were set; the endpoints are the truth */
+  shell->rect.w = rod->length;
+  shell->x = rod->x;
+  shell->y = rod->y;
+  shell->angle = rod->angle;
+}
+
+void rod_set_geometry_from_ends(struct rod *rod) {
+  struct shape shape;
+  struct shell shell;
+
+  shape.type = SHAPE_ROD;
+  shape.rod = *rod;
+  get_shell(&shell, &shape);
+  rod->x = shell.x;
+  rod->y = shell.y;
+  rod->length = shell.rect.w;
+  rod->angle = shell.angle;
+  rod->ends[0] = rod->from->x;
+  rod->ends[1] = rod->from->y;
+  rod->ends[2] = rod->to->x;
+  rod->ends[3] = rod->to->y;
+}
+
 void gen_block(b2World *world, struct block *block) {
   struct material *mat = block->material;
   struct shell shell;
