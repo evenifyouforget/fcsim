@@ -224,6 +224,91 @@ static int reference_candidates(struct design *design, struct block *block,
   return n;
 }
 
+// What a block asks the loader to find: the joints it uses and where the loader
+// will look for them. A rod has two ends; a wheel only has its centre.
+struct reference_goal {
+  struct joint *want[2];
+  double x[2], y[2];
+  int ends; // 0 for blocks that don't reference other blocks
+};
+
+static void describe_goal(struct block *block, struct reference_goal *goal) {
+  struct shell shell;
+
+  goal->ends = 0;
+  if (block->shape.type == SHAPE_ROD) {
+    goal->want[0] = block->shape.rod.from;
+    goal->want[1] = block->shape.rod.to;
+    goal->ends = 2;
+    get_save_shell(&shell, &block->shape);
+    rod_endpoints(shell.x, shell.y, shell.rect.w, shell.angle, &goal->x[0],
+                  &goal->y[0], &goal->x[1], &goal->y[1]);
+  } else if (block->shape.type == SHAPE_WHEEL) {
+    goal->want[0] = block->shape.wheel.center;
+    goal->ends = 1;
+    get_save_shell(&shell, &block->shape);
+    goal->x[0] = shell.x;
+    goal->y[0] = shell.y;
+  }
+}
+
+#define MAX_REFERENCE_CANDIDATES 12
+
+// the blocks that could be listed to reach each end's joint; none if the
+// joint belongs to this block alone
+struct end_candidates {
+  struct block *blocks[2][MAX_REFERENCE_CANDIDATES];
+  int count[2];
+};
+
+// The list of blocks to try for attempt number `attempt`. The attempts go
+// through every way of listing no block or one candidate per end, each in both
+// orders (the order matters when two joints are equally near). Returns the
+// length of the list, or -1 when the attempt repeats an earlier list.
+static int attempt_list(const struct end_candidates *cands, int ends,
+                        int attempt, struct block **list) {
+  int combo = attempt / 2;
+  bool swapped = attempt % 2 == 1;
+  // 0 means no reference; k means candidate k-1
+  int pick0 = combo % (cands->count[0] + 1);
+  int pick1 = ends == 2 ? combo / (cands->count[0] + 1) : 0;
+  int n = 0;
+
+  if (pick0 > 0)
+    list[n++] = cands->blocks[0][pick0 - 1];
+  if (ends == 2 && pick1 > 0)
+    list[n++] = cands->blocks[1][pick1 - 1];
+  if (swapped) {
+    if (n < 2)
+      return -1; // same as the unswapped list
+    struct block *first = list[0];
+    list[0] = list[1];
+    list[1] = first;
+  }
+  return n;
+}
+
+// Does the loader, given this list, connect the block to the goal's joints? A
+// rod's second joint is dropped when it is the first one or already shares a
+// block with it.
+static bool list_gives_goal(struct design *design, struct block *block,
+                            const struct reference_goal *goal,
+                            const struct end_candidates *cands,
+                            struct block **list, int n) {
+  struct joint *pick0 = loader_pick(list, n, goal->x[0], goal->y[0]);
+  struct joint *pick1 =
+      goal->ends == 2 ? loader_pick(list, n, goal->x[1], goal->y[1]) : NULL;
+
+  if (pick0 && pick1 &&
+      (pick0 == pick1 || earlier_block_has_both(design, block, pick0, pick1)))
+    pick1 = NULL;
+  bool ok0 = cands->count[0] > 0 ? pick0 == goal->want[0] : pick0 == NULL;
+  bool ok1 = goal->ends == 2 ? (cands->count[1] > 0 ? pick1 == goal->want[1]
+                                                    : pick1 == NULL)
+                             : true;
+  return ok0 && ok1;
+}
+
 // Which blocks to list in <joints> so that the loader connects `block` to the
 // joints it has now. Listing a joint's owner is not enough when the owner has
 // another joint nearer to the rod end than the one the rod uses, or when that
@@ -231,84 +316,34 @@ static int reference_candidates(struct design *design, struct block *block,
 // choice is checked against the loader's own rule. Returns the block count.
 static int choose_references(struct design *design, struct block *block,
                              struct block **refs) {
-  struct joint *want[2] = {NULL, NULL};
-  double px[2], py[2];
-  int ends = 0;
-  struct shell shell;
+  struct reference_goal goal;
+  struct end_candidates cands = {{{NULL}}, {0, 0}};
 
-  if (block->shape.type == SHAPE_ROD) {
-    want[0] = block->shape.rod.from;
-    want[1] = block->shape.rod.to;
-    ends = 2;
-    get_save_shell(&shell, &block->shape);
-    rod_endpoints(shell.x, shell.y, shell.rect.w, shell.angle, &px[0], &py[0],
-                  &px[1], &py[1]);
-  } else if (block->shape.type == SHAPE_WHEEL) {
-    want[0] = block->shape.wheel.center;
-    ends = 1;
-    get_save_shell(&shell, &block->shape);
-    px[0] = shell.x;
-    py[0] = shell.y;
-  } else {
+  describe_goal(block, &goal);
+  if (goal.ends == 0)
     return 0;
+  for (int e = 0; e < goal.ends; e++)
+    cands.count[e] = reference_candidates(
+        design, block, goal.want[e], cands.blocks[e], MAX_REFERENCE_CANDIDATES);
+
+  int total = (cands.count[0] + 1) * (goal.ends == 2 ? cands.count[1] + 1 : 1);
+  for (int attempt = 0; attempt < total * 2; attempt++) {
+    struct block *list[2];
+    int n = attempt_list(&cands, goal.ends, attempt, list);
+    if (n < 0 || !list_gives_goal(design, block, &goal, &cands, list, n))
+      continue;
+    for (int i = 0; i < n; i++)
+      refs[i] = list[i];
+    return n;
   }
 
-  struct block *cands[2][12];
-  int ncand[2] = {0, 0};
-  bool wants_ref[2] = {false, false};
-  for (int e = 0; e < ends; e++) {
-    ncand[e] = reference_candidates(design, block, want[e], cands[e], 12);
-    wants_ref[e] = ncand[e] > 0;
-  }
-
-  // the loader's choice for a list of references; a rod's second joint is
-  // dropped when it is the first one or already shares a block with it
-  struct block *list[2];
-  struct block *best[2] = {NULL, NULL};
-  int nbest = -1;
-  int total = (ncand[0] + 1) * (ends == 2 ? ncand[1] + 1 : 1);
-  // the order of the two blocks matters when joints are equally near
-  for (int attempt = 0; attempt < total * 2 && nbest < 0; attempt++) {
-    int combo = attempt / 2;
-    bool swapped = attempt % 2 == 1;
-    int c0 = combo % (ncand[0] + 1);
-    int c1 = ends == 2 ? combo / (ncand[0] + 1) : 0;
-    // 0 means no reference; k means candidate k-1
-    int n = 0;
-    if (c0 > 0)
-      list[n++] = cands[0][c0 - 1];
-    if (ends == 2 && c1 > 0)
-      list[n++] = cands[1][c1 - 1];
-    if (swapped) {
-      if (n < 2)
-        continue; // same as the unswapped list
-      struct block *t = list[0];
-      list[0] = list[1];
-      list[1] = t;
-    }
-    struct joint *p0 = loader_pick(list, n, px[0], py[0]);
-    struct joint *p1 = ends == 2 ? loader_pick(list, n, px[1], py[1]) : NULL;
-    if (p0 && p1 && (p0 == p1 || earlier_block_has_both(design, block, p0, p1)))
-      p1 = NULL;
-    bool ok0 = wants_ref[0] ? p0 == want[0] : p0 == NULL;
-    bool ok1 = ends == 2 ? (wants_ref[1] ? p1 == want[1] : p1 == NULL) : true;
-    if (ok0 && ok1) {
-      nbest = n;
-      for (int i = 0; i < n; i++)
-        best[i] = list[i];
-    }
-  }
-  if (nbest < 0) {
-    // no list reproduces the joints (a design edited into a shape the loader
-    // can't read back); list each end's owner
-    nbest = 0;
-    for (int e = 0; e < ends; e++)
-      if (ncand[e] > 0)
-        best[nbest++] = cands[e][0];
-  }
-  for (int i = 0; i < nbest; i++)
-    refs[i] = best[i];
-  return nbest;
+  // no list reproduces the joints (a design edited into a shape the loader
+  // can't read back); list each end's owner
+  int n = 0;
+  for (int e = 0; e < goal.ends; e++)
+    if (cands.count[e] > 0)
+      refs[n++] = cands.blocks[e][0];
+  return n;
 }
 
 void append_joints(struct str *str, struct design *design,
