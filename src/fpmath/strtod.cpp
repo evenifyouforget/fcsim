@@ -142,6 +142,9 @@ int fp_strtod(const char *str, int len, double *res) {
   double num;
   int i;
 
+  if (fp_exact_load && fp_strtod_exact(str, len, res) == 0)
+    return 0;
+
   switch (*str) {
   case '-':
     is_neg = 1;
