@@ -23,6 +23,7 @@ source .venv/bin/activate      # do this in every new shell before building or t
 | `fcsim`                 | Native X11/GL GUI build, `794-stable`                                                                         |
 | `fcsim-fpatan`          | Native GUI build with `USE_FPATAN` (x86 `fpatan` for `atan2`)                                                 |
 | `run_single_design`     | Headless CLI that reads a design from stdin and prints the solve tick and end tick. ftlib uses it.           |
+| `run_single_design_fsin_emu` | `run_single_design` with the x87 `fsin`/`fcos` emulation for large angles (#13), as the web build has. `run_single_design` keeps its old behaviour for existing users; the plan is to give it the emulation in a future major release and drop this target (#191). |
 | `run_single_design_xml` | Headless CLI that takes an XML design                                                                         |
 | `stl_test_asan`         | Mock-STL tests under AddressSanitizer + UBSan                                                                 |
 | `stl_test_msan`         | Mock-STL tests under MemorySanitizer + UBSan                                                                  |
