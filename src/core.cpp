@@ -1,4 +1,5 @@
 #include "arena.hpp"
+#include "design_check.h"
 #include "gl.h"
 #include "text.h"
 #include <fpmath/fpmath.h>
@@ -55,6 +56,10 @@ int get_main_design_checksum() { return the_arena.design.actual_checksum; }
 char *do_export(char *user, char *name, char *desc) {
   return export_design(&the_arena.design, user, name, desc);
 }
+
+/* #230: 1 if the design will load back the same after saving it (with exact
+ * numbers), 0 if the online file format can't hold it. */
+int export_round_trips() { return design_round_trips(&the_arena.design); }
 
 void draw(void) { arena_draw(&the_arena); }
 

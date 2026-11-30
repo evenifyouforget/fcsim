@@ -113,6 +113,7 @@ common_sources = [
     "src/arena.cpp",
     "src/arena_algorithm.cpp",
     "src/arena_graphics.cpp",
+    "src/design_check.cpp",
     "src/export.cpp",
     "src/core.cpp",
     "src/gen.c",

@@ -645,6 +645,12 @@ if (import_checksum_str) {
 
 let save_status = document.getElementById("save_status");
 
+// Some designs can't be saved so that they load back the same (#230). Never
+// blocks the save; shown after the usual message.
+const ROUND_TRIP_WARNING =
+  "Warning: saved design will load differently (even with exact mode) due to limitations of the online file format.";
+let save_warning = "";
+
 // Level IDs to try, in order (#29): the design's own, then none, then a blank
 // level kept for designs that can't be saved otherwise. FC's server refuses
 // some levels, such as most purged and official paid levels, and has been
@@ -671,7 +677,7 @@ function on_text(text, xml_str, level_ids, attempt) {
     return;
   }
   const level_id = level_ids[attempt];
-  save_status.textContent =
+  const retry_note =
     attempt === 0
       ? ""
       : level_id === ""
@@ -681,6 +687,9 @@ function on_text(text, xml_str, level_ids, attempt) {
           ", so it was saved under level " +
           level_id +
           ", a blank level for designs without one.";
+  save_status.textContent = [retry_note, save_warning]
+    .filter((m) => m)
+    .join(" ");
   let export_checksum_str = last_exported_checksum
     .toString(36)
     .split("")
@@ -719,6 +728,7 @@ function save_design(event) {
   let xml = inst.exports.do_export(user, name, desc);
   let len = inst.exports.strlen(xml);
   last_exported_checksum = inst.exports.get_main_design_checksum();
+  save_warning = inst.exports.export_round_trips() ? "" : ROUND_TRIP_WARNING;
 
   let xml_str = make_cstring(xml);
 

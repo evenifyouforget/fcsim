@@ -12,6 +12,7 @@
 
 #include "../include/fpmath/fpmath.h"
 #include "../src/arena.hpp"
+#include "../src/design_check.h"
 #include "../src/interval.h"
 
 extern "C" {
@@ -588,191 +589,30 @@ static int exact_dtostr_text(arena *) {
 
 // ---- #59: design comparator and the server step ---------------------------
 
-// Structural comparison, in list order. Doubles are compared as bit patterns
-// so -0.0 and NaN payloads count. Joints are compared by their index in the
-// design's joint list, so sharing between blocks has to match too. Returns
-// the number of differences; each one is printed.
+// The comparator is in the library (design_check.cpp); the tests print what it
+// finds, the first ten differences of each comparison.
 static bool quiet_diffs = false;
 
-struct design_diff {
+struct diff_print {
   int count = 0;
-  void report(const char *what, int block) {
-    if (count < 10 && !quiet_diffs)
-      printf("differs: %s (block %d)\n", what, block);
-    count++;
-  }
-  void dbl(double a, double b, const char *what, int block) {
-    if (memcmp(&a, &b, sizeof a) != 0) {
-      if (count < 10 && !quiet_diffs)
-        printf("   %.17g vs %.17g\n", a, b);
-      report(what, block);
-    }
-  }
 };
 
-static int joint_index(design *d, joint *j) {
-  if (j == nullptr)
-    return -1;
-  int i = 0;
-  for (joint *c = d->joints.head; c != nullptr; c = c->next, i++) {
-    if (c == j)
-      return i;
-  }
-  return -2; // not one of the design's joints
-}
-
-static void diff_joint_ref(design_diff &df, design *a, joint *ja, design *b,
-                           joint *jb, const char *what, int block) {
-  int ia = joint_index(a, ja), ib = joint_index(b, jb);
-  if (ia != ib) {
-    if (!quiet_diffs)
-      printf("   joint #%d at (%.17g, %.17g) vs #%d at (%.17g, %.17g)\n", ia,
-             ja ? ja->x : 0.0, ja ? ja->y : 0.0, ib, jb ? jb->x : 0.0,
-             jb ? jb->y : 0.0);
-    if (!quiet_diffs && getenv("EDIT_TRACE") && ja) {
-      printf("   a-joint attached to blocks:");
-      for (attach_node *n = ja->att.head; n; n = n->next) {
-        int bi = 0;
-        for (struct block *q = a->design_blocks.head; q && q != n->block;
-             q = q->next)
-          bi++;
-        printf(" %d", bi);
-      }
-      printf("%s\n", ja->gen ? " (generated)" : " (free)");
-    }
-    df.report(what, block);
-  }
-}
-
-static void diff_areas(design_diff &df, const area &a, const area &b,
-                       const char *what) {
-  df.dbl(a.x, b.x, what, -1);
-  df.dbl(a.y, b.y, what, -1);
-  df.dbl(a.w, b.w, what, -1);
-  df.dbl(a.h, b.h, what, -1);
-  df.dbl(a.expand, b.expand, what, -1);
-}
-
-static void diff_block_list(design_diff &df, design *da, block *a, design *db,
-                            block *b) {
-  int i = 0;
-  for (; a != nullptr && b != nullptr; a = a->next, b = b->next, i++) {
-    if (a->shape.type != b->shape.type || a->type_id != b->type_id ||
-        a->goal != b->goal || a->material != b->material) {
-      df.report("block kind", i);
-      continue;
-    }
-    // what the simulation and the XML export actually use
-    shell sha, shb, sva, svb;
-    get_shell(&sha, &a->shape);
-    get_shell(&shb, &b->shape);
-    get_save_shell(&sva, &a->shape);
-    get_save_shell(&svb, &b->shape);
-    df.dbl(sva.x, svb.x, "saved x", i);
-    df.dbl(sva.y, svb.y, "saved y", i);
-    df.dbl(sva.angle, svb.angle, "saved angle", i);
-    if (sva.type == SHELL_RECT && svb.type == SHELL_RECT)
-      df.dbl(sva.rect.w, svb.rect.w, "saved length", i);
-    df.dbl(sha.x, shb.x, "shell x", i);
-    df.dbl(sha.y, shb.y, "shell y", i);
-    df.dbl(sha.angle, shb.angle, "shell angle", i);
-    if (sha.type == shb.type && sha.type == SHELL_RECT) {
-      df.dbl(sha.rect.w, shb.rect.w, "shell w", i);
-      df.dbl(sha.rect.h, shb.rect.h, "shell h", i);
-    } else if (sha.type == shb.type) {
-      df.dbl(sha.circ.radius, shb.circ.radius, "shell radius", i);
-    }
-    const shape &sa = a->shape, &sb = b->shape;
-    switch (sa.type) {
-    case SHAPE_RECT:
-      df.dbl(sa.rect.x, sb.rect.x, "rect x", i);
-      df.dbl(sa.rect.y, sb.rect.y, "rect y", i);
-      df.dbl(sa.rect.w, sb.rect.w, "rect w", i);
-      df.dbl(sa.rect.h, sb.rect.h, "rect h", i);
-      df.dbl(sa.rect.angle, sb.rect.angle, "rect angle", i);
-      break;
-    case SHAPE_CIRC:
-      df.dbl(sa.circ.x, sb.circ.x, "circ x", i);
-      df.dbl(sa.circ.y, sb.circ.y, "circ y", i);
-      df.dbl(sa.circ.radius, sb.circ.radius, "circ radius", i);
-      break;
-    case SHAPE_BOX:
-      df.dbl(sa.box.x, sb.box.x, "box x", i);
-      df.dbl(sa.box.y, sb.box.y, "box y", i);
-      df.dbl(sa.box.w, sb.box.w, "box w", i);
-      df.dbl(sa.box.h, sb.box.h, "box h", i);
-      df.dbl(sa.box.angle, sb.box.angle, "box angle", i);
-      diff_joint_ref(df, da, sa.box.center, db, sb.box.center, "box centre", i);
-      for (int k = 0; k < 4; k++)
-        diff_joint_ref(df, da, sa.box.corners[k], db, sb.box.corners[k],
-                       "box corner", i);
-      break;
-    case SHAPE_ROD:
-      df.dbl(sa.rod.width, sb.rod.width, "rod width", i);
-      diff_joint_ref(df, da, sa.rod.from, db, sb.rod.from, "rod from", i);
-      diff_joint_ref(df, da, sa.rod.to, db, sb.rod.to, "rod to", i);
-      break;
-    case SHAPE_WHEEL:
-      df.dbl(sa.wheel.radius, sb.wheel.radius, "wheel radius", i);
-      df.dbl(sa.wheel.angle, sb.wheel.angle, "wheel angle", i);
-      if (sa.wheel.spin != sb.wheel.spin)
-        df.report("wheel spin", i);
-      diff_joint_ref(df, da, sa.wheel.center, db, sb.wheel.center,
-                     "wheel centre", i);
-      for (int k = 0; k < 4; k++) {
-        diff_joint_ref(df, da, sa.wheel.spokes[k], db, sb.wheel.spokes[k],
-                       "wheel spoke", i);
-        diff_joint_ref(df, da, sa.wheel.inner[k], db, sb.wheel.inner[k],
-                       "wheel inner joint", i);
-      }
-      break;
-    }
-  }
-  if (a != nullptr || b != nullptr)
-    df.report("block count", i);
+static void print_diff(void *ctx, const char *what, int block, bool has_values,
+                       double a, double b) {
+  diff_print *p = (diff_print *)ctx;
+  if (p->count++ >= 10)
+    return;
+  if (has_values)
+    printf("   %.17g vs %.17g\n", a, b);
+  printf("differs: %s (block %d)\n", what, block);
 }
 
 static int diff_designs(design *a, design *b) {
-  design_diff df;
-  diff_block_list(df, a, a->level_blocks.head, b, b->level_blocks.head);
-  diff_block_list(df, a, a->design_blocks.head, b, b->design_blocks.head);
-  diff_areas(df, a->build_area, b->build_area, "build area");
-  diff_areas(df, a->goal_area, b->goal_area, "goal area");
-  if (a->level_id != b->level_id)
-    df.report("level id", -1);
-  joint *ja = a->joints.head, *jb = b->joints.head;
-  int i = 0;
-  for (; ja != nullptr && jb != nullptr; ja = ja->next, jb = jb->next, i++) {
-    if (!quiet_diffs && (ja->x != jb->x || ja->y != jb->y) && df.count < 3)
-      printf("   joint %d: %s, %d attached\n", i,
-             ja->gen
-                 ? (ja->gen->shape.type == SHAPE_WHEEL ? "generated by a wheel"
-                    : ja->gen->shape.type == SHAPE_BOX ? "generated by a box"
-                                                       : "generated")
-                 : "free",
-             ja->att.head ? 1 : 0);
-    df.dbl(ja->x, jb->x, "joint x", i);
-    df.dbl(ja->y, jb->y, "joint y", i);
-    if ((ja->gen == nullptr) != (jb->gen == nullptr))
-      df.report("joint owner", i);
-    int na = 0, nb = 0;
-    for (attach_node *n = ja->att.head; n != nullptr; n = n->next)
-      na++;
-    for (attach_node *n = jb->att.head; n != nullptr; n = n->next)
-      nb++;
-    if (na != nb)
-      df.report("joint attachments", i);
-  }
-  if (ja != nullptr || jb != nullptr)
-    df.report("joint count", i);
-  int ca = recalculate_design_checksum(a);
-  int cb = recalculate_design_checksum(b);
-  if (ca != cb) {
-    if (!quiet_diffs)
-      printf("checksums: %d vs %d\n", ca, cb);
-    df.report("checksum", -1);
-  }
-  return df.count;
+  if (quiet_diffs)
+    return diff_designs(a, b, nullptr);
+  diff_print p;
+  diff_log log = {print_diff, &p};
+  return diff_designs(a, b, &log);
 }
 
 // The comparator has to be able to fail, or the tests above prove nothing.
@@ -1216,6 +1056,8 @@ static void apply_edit(arena *a, edit_rng &rng) {
   case OP_DELETE:
     click_delete(a, from_x, from_y);
     break;
+  case OP_COUNT:
+    break;
   }
   frame(a);
 }
@@ -1257,6 +1099,7 @@ static int env_int(const char *name, int fallback) {
 static int edit_save_is_fixed(arena *a) {
   init(a);
   int res = 0;
+  int unsavable_seen = 0;
   for (const edit_base &base : EDIT_BASES) {
     for (int seed = 1; seed <= env_int("EDIT_SEEDS", 12) && !res; seed++) {
       reset_editor_view(a);
@@ -1266,9 +1109,24 @@ static int edit_save_is_fixed(arena *a) {
       edit_rng rng = {(uint64_t)seed * 7919};
       for (int step = 1; step <= env_int("EDIT_STEPS", 6) && !res; step++) {
         apply_edit(a, rng);
-        if (loader_would_snap(&a->design))
-          break;
         design *edited = clean_copy_design(&a->design);
+        // the check that warns on save only fails for designs the test
+        // already knows the loader can change (its rule is a cautious one, so
+        // it may also flag designs that do round trip)
+        bool snaps = loader_would_snap(edited);
+        bool round_trips = design_round_trips(edited);
+        if (!round_trips && !snaps) {
+          printf("%s (seed %d, edit %d): design_round_trips fails for a "
+                 "design that doesn't snap\n",
+                 base.name, seed, step);
+          res = 1;
+        }
+        if (snaps) {
+          if (!round_trips)
+            unsavable_seen++;
+          free_design(edited);
+          break;
+        }
         design *reloaded = save_and_load(edited);
         res |= same_design(edited, reloaded, base.name, seed, step);
         if (!res && saved_text(edited) != saved_text(reloaded)) {
@@ -1281,6 +1139,8 @@ static int edit_save_is_fixed(arena *a) {
       }
     }
   }
+  if (getenv("EDIT_TRACE"))
+    printf("designs the file format can't hold: %d\n", unsavable_seen);
   return res;
 }
 
@@ -1372,6 +1232,67 @@ static int edit_save_commutes(arena *a) {
   return res;
 }
 
+// #230: a rod with its second end on a block and its first end left free 8
+// units from another joint of that block can't be saved: loading attaches the
+// first end and drops the second. (With the free end second, the loader leaves
+// it alone because both ends are on the same block.) The
+// check behind the save warning has to see that, and has to pass the same
+// design before the end is dragged there.
+static int unsavable_design_is_detected(arena *a) {
+  init(a);
+  reset_editor_view(a);
+  install_design(a, load_xml_design(JOINTED_XML, sizeof(JOINTED_XML) - 1));
+  int res = 0;
+  if (!design_round_trips(&a->design)) {
+    printf("the fixture should round trip\n");
+    res = 1;
+  }
+  // Draw a rod from the open to one corner of the jointed rectangle. The rod
+  // is saved with its free end first, and when both ends find a joint on
+  // loading the loader drops the second, so it is the free first end that
+  // matters here.
+  block *box = nullptr;
+  for (block *b = a->design.design_blocks.head; b; b = b->next)
+    if (b->shape.type == SHAPE_BOX)
+      box = b;
+  joint *corner = box->shape.box.corners[1];
+  joint *other_corner = box->shape.box.corners[3];
+  int from_x, from_y, to_x, to_y;
+  to_pixel(a, corner->x + 150, corner->y - 40, &from_x, &from_y);
+  to_pixel(a, corner->x, corner->y, &to_x, &to_y);
+  drag_with_tool(a, KEY_R, from_x, from_y, to_x, to_y);
+  frame(a);
+  block *rod = a->design.design_blocks.head;
+  while (rod->next)
+    rod = rod->next;
+  if (rod->shape.type != SHAPE_ROD || rod->shape.rod.to != corner) {
+    printf("expected a new rod ending at the corner\n");
+    return 1;
+  }
+  joint *free_end = rod->shape.rod.from;
+  // drag the free end to 8 units from the opposite corner, another joint of
+  // the rectangle
+  to_pixel(a, free_end->x, free_end->y, &from_x, &from_y);
+  to_pixel(a, other_corner->x + 8, other_corner->y, &to_x, &to_y);
+  drag_with_tool(a, KEY_M, from_x, from_y, to_x, to_y);
+  frame(a);
+
+  design *edited = clean_copy_design(&a->design);
+  design *reloaded = save_and_load(edited);
+  if (!loader_would_snap(edited) ||
+      diff_designs(edited, reloaded, nullptr) == 0) {
+    printf("the dragged design should load back differently\n");
+    res = 1;
+  }
+  if (design_round_trips(edited)) {
+    printf("design_round_trips should fail for it\n");
+    res = 1;
+  }
+  free_design(reloaded);
+  free_design(edited);
+  return res;
+}
+
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -1395,6 +1316,7 @@ static const scenario SCENARIOS[] = {
     {"xml_round_trip_designs", xml_round_trip_designs},
     {"edit_save_is_fixed", edit_save_is_fixed},
     {"edit_save_commutes", edit_save_commutes},
+    {"unsavable_design_is_detected", unsavable_design_is_detected},
 };
 
 int main(int argc, char **argv) {
