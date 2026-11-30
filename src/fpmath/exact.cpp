@@ -3,16 +3,71 @@
 // fp_strtod emulates Flash's number parser, which is not correctly rounded, so
 // a double written as decimal text does not always read back as itself. In
 // exact mode the numbers go through David Gay's dtoa.c (gay_dtoa.c), which
-// parses correctly rounded (half to even).
+// parses correctly rounded (half to even) and writes the shortest decimal
+// that reads back as the same double, as Python's repr does.
 
 #include <fpmath/fpmath.h>
+#include <stdint.h>
 #include <string.h>
 
 extern "C" {
 
 // gay_dtoa.c
 double gay_strtod(const char *s, char **end);
+char *gay_dtoa(double d, int mode, int ndigits, int *decpt, int *sign,
+               char **rve);
+void gay_freedtoa(char *s);
 }
+
+namespace {
+
+// formats digits c (p digits, value 0.c * 10^x) as text
+int format_digits(char *buf, const char *c, int p, int x) {
+  while (p > 1 && c[p - 1] == '0')
+    p--;
+  char *o = buf;
+  if (x > 0 && x <= 21) {
+    for (int i = 0; i < x; i++)
+      *o++ = i < p ? c[i] : '0';
+    if (p > x) {
+      *o++ = '.';
+      for (int i = x; i < p; i++)
+        *o++ = c[i];
+    }
+  } else if (x <= 0 && x > -7) {
+    *o++ = '0';
+    *o++ = '.';
+    for (int i = 0; i < -x; i++)
+      *o++ = '0';
+    for (int i = 0; i < p; i++)
+      *o++ = c[i];
+  } else {
+    *o++ = c[0];
+    if (p > 1) {
+      *o++ = '.';
+      for (int i = 1; i < p; i++)
+        *o++ = c[i];
+    }
+    *o++ = 'e';
+    int ex = x - 1;
+    if (ex < 0) {
+      *o++ = '-';
+      ex = -ex;
+    }
+    char tmp[8];
+    int t = 0;
+    do {
+      tmp[t++] = (char)('0' + ex % 10);
+      ex /= 10;
+    } while (ex);
+    while (t)
+      *o++ = tmp[--t];
+  }
+  *o = 0;
+  return (int)(o - buf);
+}
+
+} // namespace
 
 extern "C" int fp_strtod_exact(const char *str, int len, double *res) {
   char text[512]; // gay_strtod needs a terminated string
@@ -26,4 +81,23 @@ extern "C" int fp_strtod_exact(const char *str, int len, double *res) {
     return -1;
   *res = value;
   return 0;
+}
+
+extern "C" int fp_dtostr_exact(char *buf, double v) {
+  uint64_t bits;
+  memcpy(&bits, &v, sizeof bits);
+  char *o = buf;
+  if (bits >> 63)
+    *o++ = '-';
+  if (v == 0 || v - v != 0) { // zero, or not a finite number: nothing to write
+    *o++ = '0';
+    *o = 0;
+    return (int)(o - buf);
+  }
+  int decpt, sign;
+  char *end;
+  char *digits = gay_dtoa(v < 0 ? -v : v, 0, 0, &decpt, &sign, &end);
+  o += format_digits(o, digits, (int)(end - digits), decpt);
+  gay_freedtoa(digits);
+  return (int)(o - buf);
 }
