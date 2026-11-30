@@ -8,7 +8,7 @@
 #define IEEE_8087       /* little-endian IEEE doubles: x86, arm, wasm */
 #define NO_ERRNO        /* we don't use ERANGE */
 #define NO_INFNAN_CHECK /* nan and inf are not numbers in a design */
-#define NO_HEX_FP
+#define NO_HEX_FP       /* nor are hexadecimal floats */
 
 #define strtod gay_strtod
 #define dtoa gay_dtoa
