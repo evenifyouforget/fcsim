@@ -12,6 +12,7 @@
 
 extern "C" {
 int fp_exact_load = 0;
+int fp_exact_save = 0;
 
 // gay_dtoa.c
 double gay_strtod(const char *s, char **end);
