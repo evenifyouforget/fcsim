@@ -898,6 +898,44 @@ static int exact_load_flag(arena *) {
   }
   return res;
 }
+
+// ---- #59: exact save flag ------------------------------------------------
+
+static std::string save_text(design *d, int exact) {
+  char user[] = "u", name[] = "n", desc[] = "d";
+  int old = fp_exact_save;
+  fp_exact_save = exact;
+  char *saved = export_design(d, user, name, desc);
+  fp_exact_save = old;
+  std::string text = saved;
+  free(saved);
+  return text;
+}
+
+// With the flag on, every number in the saved XML reads back as the same
+// double; with it off the old format is unchanged
+static int exact_save_flag(arena *) {
+  fp_exact_load = 1; // so the loaded x is the exact 10.189189189189189
+  design *d = load_xml_design(FLAG_XML, sizeof(FLAG_XML) - 1);
+  fp_exact_load = 0;
+  int res = 0;
+  std::string exact = save_text(d, 1), plain = save_text(d, 0);
+  // the shortest text that reads back as the loaded x (not the 17 digits the
+  // fixture happens to use)
+  char shortest[64];
+  fp_dtostr_exact(shortest, strtod("10.189189189189189", nullptr));
+  const std::string tag = std::string("<x>") + shortest + "</x>";
+  if (exact.find(tag) == std::string::npos) {
+    printf("exact save should write the shortest form of x\n");
+    res = 1;
+  }
+  if (plain.find(tag) != std::string::npos) {
+    printf("the fixture is no use: the old format already writes it\n");
+    res = 1;
+  }
+  free_design(d);
+  return res;
+}
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -916,6 +954,7 @@ static const scenario SCENARIOS[] = {
     {"xml_round_trip_shapes", xml_round_trip_shapes},
     {"comparator_detects_differences", comparator_detects_differences},
     {"exact_load_flag", exact_load_flag},
+    {"exact_save_flag", exact_save_flag},
 };
 
 int main(int argc, char **argv) {

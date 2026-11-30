@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <fpmath/fpmath.h>
+
 extern "C" {
 #include "graph.h"
 }
@@ -65,6 +67,11 @@ void dtostr_frac(char *buf, double val) {
 void dtostr(char *buf, double val) {
   double integer;
   double frac;
+
+  if (fp_exact_save) {
+    fp_dtostr_exact(buf, val);
+    return;
+  }
 
   if (val < 0) {
     *buf++ = '-';
