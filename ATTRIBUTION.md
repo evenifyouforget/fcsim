@@ -135,3 +135,29 @@ Flash Player reached end-of-life 2020-12-31.
 The inclusion of this code is justified on preservation/interoperability grounds:
 replacing it with any other sin/cos implementation would change the numerical
 output and break the faithful replication of Fantastic Contraption's behaviour.
+
+---
+
+## dtoa (`third_party/gay_dtoa/dtoa.c`)
+
+### Finding
+
+David M. Gay's `dtoa.c` (correctly rounded `strtod`, and `dtoa` with mode 0 for
+the shortest string that reads back as the same double). It is the code Python
+derives its float parsing and `repr` from.
+
+### Provenance
+
+Downloaded from <https://netlib.org/fp/dtoa.c> on 2026-11-30 and checked in
+unmodified. SHA-256:
+`7bae0f673b473272af309397ec06bfe8122f34e164317bbf1185e95f1850a091`.
+`src/fpmath/gay_dtoa.c` sets its configuration macros and renames its public
+functions; `arch/wasm/include/errno.h` is an empty stub because the file includes
+it unconditionally. Neither changes the file.
+
+### License
+
+Permissive notice-retention license (Lucent Technologies, Copyright (c) 1991,
+2000, 2001): use, copy, modify and distribute for any purpose without fee, as
+long as the notice stays in all copies. The notice is at the top of the file and
+repeated in `LICENSE.md`.
