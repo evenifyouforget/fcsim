@@ -71,20 +71,27 @@ int format_digits(char *buf, const char *c, int p, int x) {
 
 } // namespace
 
+// See fpmath.h for what the arguments and the return value mean.
 extern "C" int fp_strtod_exact(const char *str, int len, double *res) {
-  char text[512]; // gay_strtod needs a terminated string
+  // gay_strtod wants a NUL-terminated string, and ours is a piece of a larger
+  // buffer, so it is copied. Real numbers in designs are far shorter than
+  // this; anything longer is left to the caller (-1).
+  char text[512];
   if (len <= 0 || len >= (int)sizeof text)
     return -1;
   memcpy(text, str, (size_t)len);
   text[len] = 0;
   char *end;
   double value = gay_strtod(text, &end);
+  // gay_strtod reads as much of the text as is a number and says where it
+  // stopped. If that is not the end, there was something else in the text.
   if (end != text + len) // not a plain number: leave it to the caller
     return -1;
   *res = value;
   return 0;
 }
 
+// See fpmath.h for what the arguments and the return value mean.
 extern "C" int fp_dtostr_exact(char *buf, double v) {
   uint64_t bits;
   memcpy(&bits, &v, sizeof bits);
@@ -96,6 +103,10 @@ extern "C" int fp_dtostr_exact(char *buf, double v) {
     *o = 0;
     return (int)(o - buf);
   }
+  // gay_dtoa mode 0 returns the shortest digit string that reads back as the
+  // same double, with no sign, point or exponent, in memory it allocates
+  // (released with gay_freedtoa). `decpt` is where the decimal point goes:
+  // the value is 0.DIGITS * 10^decpt. `end` points past the last digit.
   int decpt, sign;
   char *end;
   char *digits = gay_dtoa(v < 0 ? -v : v, 0, 0, &decpt, &sign, &end);
