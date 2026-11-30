@@ -843,10 +843,15 @@ static std::string server_translate(const std::string &saved) {
 // (2) and (5) must be identical.
 static int check_xml_round_trip(design *d2) {
   char user[] = "u", name[] = "n", desc[] = "d";
+  int old_save = fp_exact_save, old_load = fp_exact_load;
+  fp_exact_save = 1;
   char *saved = export_design(d2, user, name, desc);
+  fp_exact_save = old_save;
   std::string xml = server_translate(saved);
   free(saved);
+  fp_exact_load = 1;
   design *d5 = load_xml_design(xml.data(), xml.size());
+  fp_exact_load = old_load;
   int res = diff_designs(d2, d5) != 0 ? 1 : 0;
   free_design(d5);
   return res;
@@ -856,6 +861,56 @@ static int xml_round_trip_shapes(arena *) {
   design *d = load_shapes_design();
   int res = check_xml_round_trip(d);
   free_design(d);
+  return res;
+}
+
+static int xml_round_trip_jointed(arena *) {
+  design *d = load_xml_design(JOINTED_XML, sizeof(JOINTED_XML) - 1);
+  int res = check_xml_round_trip(d);
+  free_design(d);
+  return res;
+}
+
+static std::string read_file(const char *path) {
+  std::string data;
+  FILE *f = fopen(path, "rb");
+  if (!f)
+    return data;
+  char buf[65536];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0)
+    data.append(buf, n);
+  fclose(f);
+  return data;
+}
+
+// The designs from #59 that change checksum when resaved without exact mode
+// (the first four) and the ones that don't (the last three). Each is saved and
+// loaded back three times in exact mode and must not change at all.
+static int xml_round_trip_designs(arena *) {
+  static const char *const FILES[] = {
+      "test/designs/D12483401.xml", "test/designs/D12707232.xml",
+      "test/designs/D12729426.xml", "test/designs/D12707965.xml",
+      "test/designs/D12729495.xml", "test/designs/D12729498.xml",
+      "test/designs/D12729507.xml",
+  };
+  int res = 0;
+  for (const char *path : FILES) {
+    std::string xml = read_file(path);
+    if (xml.empty()) {
+      printf("cannot read %s (run from the repository root)\n", path);
+      return 1;
+    }
+    design *d = load_xml_design(xml.data(), xml.size());
+    if (d->design_blocks.head == nullptr) {
+      printf("%s loaded as an empty design\n", path);
+      res = 1;
+    }
+    printf("%s:\n", path);
+    for (int pass = 0; pass < 3 && !res; pass++)
+      res |= check_xml_round_trip(d);
+    free_design(d);
+  }
   return res;
 }
 
@@ -951,10 +1006,12 @@ static const scenario SCENARIOS[] = {
     {"exact_strtod_rejects_text", exact_strtod_rejects_text},
     {"exact_dtostr_is_shortest", exact_dtostr_is_shortest},
     {"exact_dtostr_text", exact_dtostr_text},
-    {"xml_round_trip_shapes", xml_round_trip_shapes},
     {"comparator_detects_differences", comparator_detects_differences},
     {"exact_load_flag", exact_load_flag},
     {"exact_save_flag", exact_save_flag},
+    {"xml_round_trip_shapes", xml_round_trip_shapes},
+    {"xml_round_trip_jointed", xml_round_trip_jointed},
+    {"xml_round_trip_designs", xml_round_trip_designs},
 };
 
 int main(int argc, char **argv) {
