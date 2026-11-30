@@ -38,3 +38,25 @@ TEST(WasmStringTests, StrcmpUnsigned) {
   CHECK_EQUAL(-1, sign(fcsim_strcmp("ab", "abc")));
   CHECK_EQUAL(0, sign(fcsim_strcmp("abc", "abc")));
 }
+
+// A 0 byte is data to memcmp and the end of the string to strcmp (#194). A
+// memcmp that stops at the first 0 byte, like a strcmp, would pass every test
+// above, since none of their data has bytes after a 0.
+TEST(WasmStringTests, MemcmpPastZeroByte) {
+  CHECK_EQUAL(-1, sign(fcsim_memcmp("a\0b", "a\0c", 3)));
+  CHECK_EQUAL(1, sign(fcsim_memcmp("a\0c", "a\0b", 3)));
+  CHECK_EQUAL(0, sign(fcsim_memcmp("a\0b", "a\0b", 3)));
+  // a 0 byte on one side only
+  CHECK_EQUAL(-1, sign(fcsim_memcmp("\0", "\x01", 1)));
+  CHECK_EQUAL(1, sign(fcsim_memcmp("\x01", "\0", 1)));
+  CHECK_EQUAL(0, sign(fcsim_memcmp("\0", "\0", 1)));
+  // the length limits the comparison, not the 0 byte
+  CHECK_EQUAL(0, sign(fcsim_memcmp("a\0b", "a\0c", 2)));
+}
+
+TEST(WasmStringTests, StrcmpStopsAtZeroByte) {
+  CHECK_EQUAL(0, sign(fcsim_strcmp("a\0b", "a\0c")));
+  CHECK_EQUAL(-1, sign(fcsim_strcmp("", "a")));
+  CHECK_EQUAL(1, sign(fcsim_strcmp("a", "")));
+  CHECK_EQUAL(0, sign(fcsim_strcmp("", "")));
+}
