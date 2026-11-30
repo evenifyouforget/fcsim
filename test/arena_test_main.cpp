@@ -858,6 +858,46 @@ static int xml_round_trip_shapes(arena *) {
   free_design(d);
   return res;
 }
+
+// ---- #59: exact load flag ------------------------------------------------
+
+// A block at x = 10.189189189189189, which Flash's parser reads one ulp low
+static const char FLAG_XML[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><retrieveLevel><level>"
+    "<levelBlocks></levelBlocks><playerBlocks>"
+    "<ClockwiseWheel id=\"1\"><rotation>0</rotation>"
+    "<position><x>10.189189189189189</x><y>0</y></position>"
+    "<width>60</width><height>60</height></ClockwiseWheel>"
+    "</playerBlocks>"
+    "<start><position><x>0</x><y>0</y></position>"
+    "<width>2000</width><height>2000</height></start>"
+    "<end><position><x>5000</x><y>5000</y></position>"
+    "<width>10</width><height>10</height></end>"
+    "</level><levelId>7</levelId></retrieveLevel>";
+
+static double flag_design_x(int exact) {
+  int old = fp_exact_load;
+  fp_exact_load = exact;
+  design *d = load_xml_design(FLAG_XML, sizeof(FLAG_XML) - 1);
+  fp_exact_load = old;
+  double x = d->design_blocks.head->shape.wheel.center->x;
+  free_design(d);
+  return x;
+}
+
+static int exact_load_flag(arena *) {
+  double libc = strtod("10.189189189189189", nullptr);
+  int res = 0;
+  if (flag_design_x(1) != libc) {
+    printf("exact load should read the number correctly rounded\n");
+    res = 1;
+  }
+  if (flag_design_x(0) == libc) {
+    printf("the fixture is no use: Flash's parser already reads it right\n");
+    res = 1;
+  }
+  return res;
+}
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -875,6 +915,7 @@ static const scenario SCENARIOS[] = {
     {"exact_dtostr_text", exact_dtostr_text},
     {"xml_round_trip_shapes", xml_round_trip_shapes},
     {"comparator_detects_differences", comparator_detects_differences},
+    {"exact_load_flag", exact_load_flag},
 };
 
 int main(int argc, char **argv) {

@@ -10,7 +10,11 @@ double fp_cos(double x);
 double fp_atan2(double y, double x);
 int fp_strtod(const char *str, int len, double *res);
 
-/* Exact number parsing (#59), used by exact load mode. */
+/* Exact number mode (#59). With fp_exact_load set, fp_strtod is correctly
+ * rounded instead of emulating Flash; with fp_exact_save set, the XML export
+ * writes the shortest decimal that reads back as the same double. Both off by
+ * default, which matches the original game. */
+extern int fp_exact_load;
 /* correctly rounded (round half to even); returns -1 if str is not entirely a
  * plain number, so the caller can fall back */
 int fp_strtod_exact(const char *str, int len, double *res);

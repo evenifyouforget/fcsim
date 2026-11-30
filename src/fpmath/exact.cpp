@@ -11,6 +11,7 @@
 #include <string.h>
 
 extern "C" {
+int fp_exact_load = 0;
 
 // gay_dtoa.c
 double gay_strtod(const char *s, char **end);
