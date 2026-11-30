@@ -14,6 +14,9 @@ int fp_strtod(const char *str, int len, double *res);
 /* correctly rounded (round half to even); returns -1 if str is not entirely a
  * plain number, so the caller can fall back */
 int fp_strtod_exact(const char *str, int len, double *res);
+/* writes the shortest decimal that fp_strtod_exact reads back as v; buf needs
+ * 40 bytes. Returns the length. */
+int fp_dtostr_exact(char *buf, double v);
 
 #ifdef __cplusplus
 }

@@ -481,6 +481,109 @@ static int exact_strtod_rejects_text(arena *) {
   }
   return res;
 }
+
+// ---- #59: exact number writing --------------------------------------------
+
+// fp_dtostr_exact writes the shortest decimal that reads back as the same
+// double: it reads back, and the same number with one digit fewer (correctly
+// rounded) does not
+static int exact_dtostr_is_shortest(arena *) {
+  number_rng r = {777};
+  int res = 0;
+  for (int i = 0; i < 400000 && res < 5; i++) {
+    double v;
+    switch (i % 4) {
+    case 0: { // any finite value
+      uint64_t b = r.next() << 20 ^ r.next();
+      b &= ~(1ull << 62); // keep the exponent below the top
+      memcpy(&v, &b, sizeof v);
+      break;
+    }
+    case 1:
+      v = (double)(int64_t)(r.next() >> (r.next() % 60));
+      break;
+    case 2:
+      v = (double)(int64_t)(r.next() % 2000000) / (double)(1 + r.next() % 1000);
+      break;
+    default: { // subnormal
+      uint64_t b = r.next() & 0x000fffffffffffffull;
+      memcpy(&v, &b, sizeof v);
+    }
+    }
+    if (v == 0 || v != v || v - v != 0)
+      continue;
+    char text[64];
+    fp_dtostr_exact(text, v);
+    double back = 0;
+    if (fp_strtod_exact(text, (int)strlen(text), &back) != 0 ||
+        double_bits(back) != double_bits(v) ||
+        double_bits(strtod(text, nullptr)) != double_bits(v)) {
+      printf("%s does not read back as %.17g\n", text, v);
+      res++;
+      continue;
+    }
+    int digits = 0; // significant digits of the text
+    bool leading = true;
+    for (const char *c = text; *c && *c != 'e'; c++) {
+      if (*c < '0' || *c > '9')
+        continue;
+      if (leading && *c == '0')
+        continue;
+      leading = false;
+      digits++;
+    }
+    while (digits > 1) { // trailing zeros of an integer are not significant
+      size_t n = strlen(text);
+      const char *e = strchr(text, 'e');
+      if (e)
+        break;
+      if (strchr(text, '.') || text[n - 1] != '0')
+        break;
+      digits--;
+      text[n - 1] = 0;
+    }
+    if (digits > 1) {
+      char shorter[64];
+      snprintf(shorter, sizeof shorter, "%.*e", digits - 2, v);
+      if (double_bits(strtod(shorter, nullptr)) == double_bits(v)) {
+        printf("%.17g has a shorter form: %s\n", v, shorter);
+        res++;
+      }
+    }
+  }
+  return res != 0;
+}
+
+static int exact_dtostr_text(arena *) {
+  struct {
+    double v;
+    const char *text;
+  } cases[] = {
+      {0.0, "0"},
+      {-0.0, "-0"},
+      {1.0, "1"},
+      {0.1, "0.1"},
+      {-2.5, "-2.5"},
+      {100.0, "100"},
+      {1e21, "1e21"},
+      {1e-7, "0.0000001"},
+      {1e-8, "1e-8"},
+      {0.000001, "0.000001"},
+      {123456.789, "123456.789"},
+      {5e-324, "5e-324"},
+      {1.7976931348623157e308, "1.7976931348623157e308"},
+  };
+  int res = 0;
+  for (auto &c : cases) {
+    char text[64];
+    fp_dtostr_exact(text, c.v);
+    if (strcmp(text, c.text) != 0) {
+      printf("%.17g written as '%s', want '%s'\n", c.v, text, c.text);
+      res = 1;
+    }
+  }
+  return res;
+}
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -494,6 +597,8 @@ static const scenario SCENARIOS[] = {
     {"rod_saves_loaded_values", rod_saves_loaded_values},
     {"exact_strtod_matches_libc", exact_strtod_matches_libc},
     {"exact_strtod_rejects_text", exact_strtod_rejects_text},
+    {"exact_dtostr_is_shortest", exact_dtostr_is_shortest},
+    {"exact_dtostr_text", exact_dtostr_text},
 };
 
 int main(int argc, char **argv) {
