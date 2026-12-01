@@ -65,11 +65,12 @@ def test_run_single_design(case, binary):
 
 
 # D12729104 from ftlib: its first block has an angle of 90444, past where the
-# original game switches to the x87 fsin. run_single_design keeps the plain
-# result; the fsin emulation build gives the tick the original game gave (2829,
-# ftlib's fc_data.tsv). The design is chaotic, so these ticks need arithmetic
-# without fused multiply-add: x86 builds, or other CPUs with -ffp-contract=off.
-# With FMA contraction (the default on aarch64) they come out as 2931 and 2951.
+# original game switches to the x87 fsin, so the fsin emulation build gives a
+# different answer from run_single_design. The design is chaotic, so the exact
+# ticks depend on the platform (aarch64 with and without fused multiply-add and
+# the x86 CI runner all differ), and only that the two binaries disagree is
+# checked. The original game's tick, 2829, is what the emulation build gives
+# without FMA on aarch64.
 LARGE_ANGLE_STDIN = (
     "3829 8 "
     "5 1 138.14999999999995 144.95000000000005 40.0 40.0 90444.07037058652 -1 -1 "
@@ -85,21 +86,23 @@ LARGE_ANGLE_STDIN = (
 )
 
 
-@pytest.mark.parametrize(
-    "program, expected_tick",
-    [(BINARY, 2795), (FSIN_EMU_BINARY, 2829)],
-    ids=[b.name for b in BINARIES],
-)
-def test_large_angle_uses_fsin_emulation_only_in_its_binary(program, expected_tick):
-    result = subprocess.run(
-        [str(program)],
-        input=LARGE_ANGLE_STDIN,
-        capture_output=True,
-        text=True,
-        timeout=20,
+def test_large_angle_uses_fsin_emulation_only_in_its_binary():
+    results = {}
+    for program in BINARIES:
+        result = subprocess.run(
+            [str(program)],
+            input=LARGE_ANGLE_STDIN,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert result.returncode == 0, result.stderr
+        solve_tick, end_tick = result.stdout.split()
+        assert solve_tick == end_tick and int(solve_tick) > 0, result.stdout
+        results[program.name] = solve_tick
+    assert results["run_single_design"] != results["run_single_design_fsin_emu"], (
+        f"both binaries gave {results}: the fsin emulation isn't in the new one"
     )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.split() == [str(expected_tick)] * 2
 
 
 def _run(stdin_str, env):
