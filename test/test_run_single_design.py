@@ -2,7 +2,6 @@ import os
 import subprocess
 from pathlib import Path
 
-import pytest
 
 BINARY = Path(__file__).parent.parent / "run_single_design"
 # the same with the x87 FSIN/FCOS emulation for large angles (#13, #191)
@@ -100,9 +99,9 @@ def test_large_angle_uses_fsin_emulation_only_in_its_binary():
         solve_tick, end_tick = result.stdout.split()
         assert solve_tick == end_tick and int(solve_tick) > 0, result.stdout
         results[program.name] = solve_tick
-    assert results["run_single_design"] != results["run_single_design_fsin_emu"], (
-        f"both binaries gave {results}: the fsin emulation isn't in the new one"
-    )
+    assert (
+        results["run_single_design"] != results["run_single_design_fsin_emu"]
+    ), f"both binaries gave {results}: the fsin emulation isn't in the new one"
 
 
 def _run(stdin_str, env):
