@@ -66,7 +66,10 @@ def test_run_single_design(case, binary):
 
 # D12729104 from ftlib: its first block has an angle of 90444, past where the
 # original game switches to the x87 fsin. run_single_design keeps the plain
-# result; the fsin emulation build gives the one ftlib's reference has.
+# result; the fsin emulation build gives the tick the original game gave (2829,
+# ftlib's fc_data.tsv). The design is chaotic, so these ticks need arithmetic
+# without fused multiply-add: x86 builds, or other CPUs with -ffp-contract=off.
+# With FMA contraction (the default on aarch64) they come out as 2931 and 2951.
 LARGE_ANGLE_STDIN = (
     "3829 8 "
     "5 1 138.14999999999995 144.95000000000005 40.0 40.0 90444.07037058652 -1 -1 "
@@ -84,7 +87,7 @@ LARGE_ANGLE_STDIN = (
 
 @pytest.mark.parametrize(
     "program, expected_tick",
-    [(BINARY, 2931), (FSIN_EMU_BINARY, 2951)],
+    [(BINARY, 2795), (FSIN_EMU_BINARY, 2829)],
     ids=[b.name for b in BINARIES],
 )
 def test_large_angle_uses_fsin_emulation_only_in_its_binary(program, expected_tick):
