@@ -431,6 +431,17 @@ build_with_variant(
     run_single_design_sources_all,
     target="run_single_design",
 )
+# run_single_design with the x87 FSIN/FCOS emulation (#13, #191). A separate
+# binary because run_single_design must keep its behaviour for existing users;
+# the plan is for run_single_design itself to get the emulation in a future
+# major release and this target to go.
+build_with_variant(
+    run_single_design_env,
+    "build/run_single_design_fsin_emu/",
+    run_single_design_sources_all,
+    target="run_single_design_fsin_emu",
+    CPPDEFINES=run_single_defines + fsin_emu_defines,
+)
 build_with_variant(
     run_single_design_env,
     "build/run_single_design_xml/",
