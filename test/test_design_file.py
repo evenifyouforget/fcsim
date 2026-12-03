@@ -72,9 +72,10 @@ def agree_on_any_file(tmp_path, data: bytes, binary=TOOL):
     c = run(["dump", f], binary)
     p = run_ref(["dump", f])
     assert c.returncode in (0, 1), (c.returncode, c.stderr)  # not a crash
-    assert (c.returncode == 0) == (p.returncode == 0), (
-        f"C {c.returncode} {c.stderr!r} / Python {p.returncode} {p.stderr!r}"
-    )
+    c_accepts = c.returncode == 0
+    p_accepts = p.returncode == 0
+    msg = f"C {c.returncode} {c.stderr!r} / Python {p.returncode} {p.stderr!r}"
+    assert c_accepts == p_accepts, msg
     if c.returncode == 0:
         assert c.stdout == p.stdout
     else:
