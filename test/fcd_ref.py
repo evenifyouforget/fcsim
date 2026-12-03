@@ -5,6 +5,7 @@ Written from docs/design-file-format.md only.
   fcd_ref.py dump FILE.fcd
   fcd_ref.py encode DUMP.txt OUT.fcd
 """
+
 import struct
 import sys
 import zlib
@@ -29,7 +30,7 @@ class Reader:
     def take(self, n):
         if n < 0 or n > self.left():
             raise Bad("out of bytes")
-        b = self.d[self.p:self.p + n]
+        b = self.d[self.p : self.p + n]
         self.p += n
         return b
 
@@ -174,20 +175,27 @@ def dump_text(f):
     o.append("design_blocks %d" % len(f["design_blocks"]))
     for i, b in enumerate(f["design_blocks"]):
         if b[0] == "goal_box":
-            o.append("goal_box %d %s %s" % (
-                i, " ".join(h(v) for v in b[1]), " ".join(str(v) for v in b[2])))
+            o.append(
+                "goal_box %d %s %s"
+                % (i, " ".join(h(v) for v in b[1]), " ".join(str(v) for v in b[2]))
+            )
         elif b[0] == "rod":
-            o.append("rod %d %d %s %d %d" % (
-                i, b[1], " ".join(h(v) for v in b[2]), b[3], b[4]))
+            o.append(
+                "rod %d %d %s %d %d"
+                % (i, b[1], " ".join(h(v) for v in b[2]), b[3], b[4])
+            )
         else:
             _, rad, ang, spin, isg, c, sp, inner = b
             ins = "-" if inner is None else " ".join(str(v) for v in inner)
-            o.append("wheel %d %s %s %d %d %d %s %s" % (
-                i, h(rad), h(ang), spin, isg, c, " ".join(str(v) for v in sp), ins))
+            o.append(
+                "wheel %d %s %s %d %d %d %s %s"
+                % (i, h(rad), h(ang), spin, isg, c, " ".join(str(v) for v in sp), ins)
+            )
     return "\n".join(o) + "\n"
 
 
 # ---------------- encode ----------------
+
 
 class Lines:
     def __init__(self, text):
@@ -214,7 +222,11 @@ def pf(s):
 
 
 def pint(s):
-    if not s or not (s.isdigit() or (s[0] == "-" and s[1:].isdigit())) or not s.isascii():
+    if (
+        not s
+        or not (s.isdigit() or (s[0] == "-" and s[1:].isdigit()))
+        or not s.isascii()
+    ):
         raise Bad("bad int")
     return int(s)
 
@@ -259,7 +271,10 @@ def encode_text(text):
         L.i += 1
         if len(t) < 2 or pint(t[1]) != i:
             raise Bad("bad design block index")
-        u32s = lambda ss: b"".join(struct.pack("<I", pint(s)) for s in ss)
+
+        def u32s(ss):
+            return b"".join(struct.pack("<I", pint(s)) for s in ss)
+
         if t[0] == "goal_box" and len(t) == 12:
             out += b"\x00" + b"".join(pf(s) for s in t[2:7]) + u32s(t[7:12])
         elif t[0] == "rod" and len(t) == 13:

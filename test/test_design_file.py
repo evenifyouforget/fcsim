@@ -98,11 +98,16 @@ def mutations(data: bytes, rng: random.Random, count: int):
             m += bytes(rng.randrange(256) for _ in range(rng.randrange(1, 9)))
         elif kind == 4 and len(m) > 8:
             i = rng.randrange(len(m) - 4)
-            m[i : i + 4] = struct.pack("<I", rng.choice([0, 1, 2, 255, 2**31, 2**32 - 1]))
+            m[i : i + 4] = struct.pack(
+                "<I", rng.choice([0, 1, 2, 255, 2**31, 2**32 - 1])
+            )
         elif kind == 5 and len(m) > 12:
             i = rng.randrange(len(m) - 8)
             m[i : i + 8] = struct.pack(
-                "<Q", rng.choice([0x7FF0000000000000, 0xFFF8000000000000, 0x7FEFFFFFFFFFFFFF])
+                "<Q",
+                rng.choice(
+                    [0x7FF0000000000000, 0xFFF8000000000000, 0x7FEFFFFFFFFFFFFF]
+                ),
             )
         out = bytes(m)
         yield with_crc(out) if rng.random() < 0.5 else out + data[-4:]
@@ -199,4 +204,6 @@ def test_ftlib_corpus_agrees(tmp_path):
             agree_on_good_file(tmp_path, fcd, expected)
         except AssertionError as e:
             failures.append(f"{src.name}: {str(e)[:200]}")
-    assert not failures, f"{len(failures)} of {limit} differ:\n" + "\n".join(failures[:20])
+    assert not failures, f"{len(failures)} of {limit} differ:\n" + "\n".join(
+        failures[:20]
+    )
