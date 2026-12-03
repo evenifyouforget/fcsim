@@ -3,12 +3,21 @@
 
 #include "design_file.h"
 #include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+/* The wasm build has no stdio and no realloc, so this file uses neither. */
+
 #define FCD_MAGIC "FCDS"
 #define FCD_VERSION 1
+
+static void set_err(char err[FCD_ERR_MAX], const char *msg) {
+  size_t n = strlen(msg);
+  if (n > FCD_ERR_MAX - 1)
+    n = FCD_ERR_MAX - 1;
+  memcpy(err, msg, n);
+  err[n] = '\0';
+}
 
 /* ---- CRC-32 (the zlib one) ---- */
 
@@ -38,11 +47,14 @@ static void put_bytes(struct writer *w, const uint8_t *p, size_t n) {
     size_t cap = w->cap ? w->cap * 2 : 256;
     while (cap < w->len + n)
       cap *= 2;
-    uint8_t *mem = realloc(w->mem, cap);
+    uint8_t *mem = malloc(cap);
     if (!mem) {
       w->failed = true;
       return;
     }
+    if (w->mem)
+      memcpy(mem, w->mem, w->len);
+    free(w->mem);
     w->mem = mem;
     w->cap = cap;
   }
@@ -107,7 +119,7 @@ static bool put_ref(struct writer *w, const struct joint_index *ji,
                     const struct joint *j, char err[FCD_ERR_MAX]) {
   int64_t pos = joint_pos(ji, j);
   if (pos < 0) {
-    snprintf(err, FCD_ERR_MAX, "a block refers to a joint not in the design");
+    set_err(err, "a block refers to a joint not in the design");
     return false;
   }
   put_u32(w, (uint32_t)pos);
@@ -131,7 +143,7 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
     ji.count++;
   ji.joints = malloc((ji.count + 1) * sizeof *ji.joints);
   if (!ji.joints) {
-    snprintf(err, FCD_ERR_MAX, "out of memory");
+    set_err(err, "out of memory");
     return NULL;
   }
   size_t n = 0;
@@ -189,7 +201,7 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
       else if (s->rod.width == 4.0)
         put_u8(&w, 2);
       else {
-        snprintf(err, FCD_ERR_MAX, "a rod is neither solid nor water");
+        set_err(err, "a rod is neither solid nor water");
         goto fail;
       }
       put_f64(&w, s->rod.x);
@@ -211,7 +223,7 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
       else if (s->wheel.spin == -5)
         spin = 2;
       else {
-        snprintf(err, FCD_ERR_MAX, "a wheel has an unknown spin");
+        set_err(err, "a wheel has an unknown spin");
         goto fail;
       }
       put_u8(&w, 3);
@@ -235,14 +247,14 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
       break;
     }
     default:
-      snprintf(err, FCD_ERR_MAX, "a player block has an unknown shape");
+      set_err(err, "a player block has an unknown shape");
       goto fail;
     }
   }
 
   put_u32(&w, crc32_zlib(w.mem, w.len));
   if (w.failed) {
-    snprintf(err, FCD_ERR_MAX, "out of memory");
+    set_err(err, "out of memory");
     goto fail;
   }
   *len = w.len;
@@ -359,8 +371,8 @@ static struct material *level_material(unsigned kind) {
                                   : &dynamic_env_material;
 }
 
-static const uint8_t level_type_ids[4] = {
-    FCSIM_STAT_RECT, FCSIM_DYN_RECT, FCSIM_STAT_CIRCLE, FCSIM_DYN_CIRCLE};
+static const uint8_t level_type_ids[4] = {FCSIM_STAT_RECT, FCSIM_DYN_RECT,
+                                          FCSIM_STAT_CIRCLE, FCSIM_DYN_CIRCLE};
 
 struct design *design_from_fcd(const uint8_t *data, size_t len,
                                char err[FCD_ERR_MAX]) {
@@ -368,9 +380,9 @@ struct design *design_from_fcd(const uint8_t *data, size_t len,
   struct design *design = NULL;
   struct file_level *levels = NULL;
   struct file_block *blocks = NULL;
-  double (*jpos)[2] = NULL;
-  int *owner = NULL;      /* joint -> index of the block that owns it, or -1 */
-  uint8_t *used = NULL;   /* joint is owned or attached to */
+  double(*jpos)[2] = NULL;
+  int *owner = NULL;    /* joint -> index of the block that owns it, or -1 */
+  uint8_t *used = NULL; /* joint is owned or attached to */
   struct block **made = NULL;
   struct joint **joints = NULL;
   struct area build, goal;
@@ -515,7 +527,7 @@ struct design *design_from_fcd(const uint8_t *data, size_t len,
       fail_read(&r, "a joint is used by nothing");
 
   if (r.error) {
-    snprintf(err, FCD_ERR_MAX, "%s", r.error);
+    set_err(err, r.error);
     goto done;
   }
 
@@ -524,7 +536,7 @@ struct design *design_from_fcd(const uint8_t *data, size_t len,
   made = calloc((size_t)nblocks + 1, sizeof *made);
   joints = calloc((size_t)njoints + 1, sizeof *joints);
   if (!design || !made || !joints) {
-    snprintf(err, FCD_ERR_MAX, "out of memory");
+    set_err(err, "out of memory");
     free(design);
     design = NULL;
     goto done;

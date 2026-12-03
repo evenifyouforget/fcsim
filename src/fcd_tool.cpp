@@ -1,14 +1,17 @@
 // Command line tool for the binary design file format (#179), used by the
 // tests and for converting files. See docs/design-file-format.md.
 //
-//   fcd_tool dump FILE.fcd          print the text dump; exit 1 if the file is bad
-//   fcd_tool xml-dump FILE.xml      load an XML design (exact numbers), print its text dump
-//   fcd_tool from-xml IN.xml OUT    load an XML design (exact numbers), write a .fcd file
-//   fcd_tool reencode IN.fcd OUT    read a .fcd file and write it again
-//   fcd_tool ftlib-dump / from-ftlib  the same for ftlib's text format
-//   fcd_tool check-xml / check-ftlib IN
-//                                   design -> file -> design must change
-//                                   nothing; exit 1 and say what differs if not
+//   fcd_tool dump FILE.fcd        print the text dump; exit 1 if the file is bad
+//   fcd_tool xml-dump FILE.xml    load an XML design (exact numbers) and print
+//                                 its text dump
+//   fcd_tool from-xml IN.xml OUT  load an XML design (exact numbers) and write
+//                                 a .fcd file
+//   fcd_tool reencode IN.fcd OUT  read a .fcd file and write it again
+//   fcd_tool ftlib-dump, from-ftlib
+//                                 the same for ftlib's text format
+//   fcd_tool check-xml, check-ftlib IN
+//                                 design -> file -> design must change nothing;
+//                                 exit 1 and say what differs if it does
 #include "design_check.h"
 
 extern "C" {
@@ -77,7 +80,8 @@ static std::string dump_design(design *d) {
   s += "joints " + std::to_string(n) + "\n";
   n = 0;
   for (joint *j = d->joints.head; j; j = j->next, n++)
-    s += "joint " + std::to_string(n) + " " + hex(j->x) + " " + hex(j->y) + "\n";
+    s +=
+        "joint " + std::to_string(n) + " " + hex(j->x) + " " + hex(j->y) + "\n";
 
   n = 0;
   for (block *b = d->level_blocks.head; b; b = b->next)
@@ -217,8 +221,8 @@ static design *load_ftlib(const char *path) {
   if (fscanf(f, "%lf %lf %lf %lf", &level.start.position.x,
              &level.start.position.y, &level.start.width,
              &level.start.height) != 4 ||
-      fscanf(f, "%lf %lf %lf %lf", &level.end.position.x,
-             &level.end.position.y, &level.end.width, &level.end.height) != 4) {
+      fscanf(f, "%lf %lf %lf %lf", &level.end.position.x, &level.end.position.y,
+             &level.end.width, &level.end.height) != 4) {
     fclose(f);
     return nullptr;
   }
