@@ -117,6 +117,13 @@ static void diff_block_list(design_diff &df, design *da, block *a, design *db,
       break;
     case SHAPE_ROD:
       df.dbl(sa.rod.width, sb.rod.width, "rod width", i);
+      // the rod's own values, also when they are stale (#179)
+      df.dbl(sa.rod.x, sb.rod.x, "rod x", i);
+      df.dbl(sa.rod.y, sb.rod.y, "rod y", i);
+      df.dbl(sa.rod.length, sb.rod.length, "rod length", i);
+      df.dbl(sa.rod.angle, sb.rod.angle, "rod angle", i);
+      for (int k = 0; k < 4; k++)
+        df.dbl(sa.rod.ends[k], sb.rod.ends[k], "rod ends", i);
       diff_joint_ref(df, da, sa.rod.from, db, sb.rod.from, "rod from", i);
       diff_joint_ref(df, da, sa.rod.to, db, sb.rod.to, "rod to", i);
       break;
