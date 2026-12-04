@@ -180,6 +180,16 @@ def test_known_bad_files_are_rejected(tmp_path, xml_fcds):
         assert not agree_on_any_file(tmp_path, data), name
 
 
+def test_writer_refuses_a_number_the_reader_would_reject(tmp_path):
+    """A design with an infinite coordinate (XML "1e999") must not be written as
+    a file that can never be read back."""
+    xml = XML_DESIGNS[0].read_text().replace("<x>115.95</x>", "<x>1e999</x>", 1)
+    src = tmp_path / "inf.xml"
+    src.write_text(xml)
+    r = run(["from-xml", src, tmp_path / "inf.fcd"])
+    assert r.returncode != 0 and "not finite" in r.stderr
+
+
 def test_crc32_known_answer():
     assert zlib.crc32(b"123456789") == 0xCBF43926
 
