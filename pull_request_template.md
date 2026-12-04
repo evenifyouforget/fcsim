@@ -19,7 +19,15 @@ If any are N/A, you can just check it off
 - [ ] Any features specific to this branch have been tested
 - [ ] If coverage changed, expected coverage has been bumped
 - [ ] If pass rate has changed, expected pass rate has been bumped, and spectre change is detailed below
+
+## Library usage
+
+If any are N/A, you can just check it off
+
+- [ ] I checked if an existing library can solve my problem
 - [ ] If new third party libraries have been included, I checked their license
+- [ ] I updated LICENSE.md and ATTRIBUTION.md
+- [ ] Directly included source files of the third party library retain credits that allow a reader to discover the original library
 
 # Description of changes made
 
