@@ -114,6 +114,12 @@ CI must pass before merge, and this is enforced. These are the checks on a PR:
 | `stl-test.yml`                   | `test/test_stl.py` under ASan/MSan, plus a coverage report posted as a PR comment       |
 | `reverse-integration-sanity.yml` | ftlib pass rate ≥ `min_pass_rate` (see [Reverse integration](#reverse-integration-ftlib)) |
 
+### Fusing and unfusing
+
+"Fusing" = combine multiple features (that would otherwise be separate PRs) into one branch. Fused PRs can be submitted but must not be merged. Recommended for development of related features. **Why:** Less git overhead, faster development process.
+
+"Unfusing" = separating a big PR into a stack of smaller PRs. Recommended for final submission of related features; whole stack counts as 1 PR for the PR limit. **Why:** Small PRs with limited scope are much faster for a human to review.
+
 ## Issues and communication
 
 1. When you identify new work, open an Issue first. **Why:** Informs collaborators that there is work to be done, and invites them to take it.
