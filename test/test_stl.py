@@ -1,17 +1,22 @@
 import os
 import subprocess
+from pathlib import Path
+
 import pytest
+
+# the binaries are in the repository root, whatever directory pytest runs in (#238)
+ROOT = Path(__file__).parent.parent
 
 SANITIZERS = {
     "asan": {
-        "binary": "./stl_test_asan",
+        "binary": str(ROOT / "stl_test_asan"),
         "env": {
             "ASAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
             "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
         },
     },
     "msan": {
-        "binary": "./stl_test_msan",
+        "binary": str(ROOT / "stl_test_msan"),
         "env": {
             "MSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
             "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
