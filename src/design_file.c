@@ -38,6 +38,7 @@ struct writer {
   size_t len;
   size_t cap;
   bool failed;
+  bool not_finite; /* a number the reader would reject */
 };
 
 static void put_bytes(struct writer *w, const uint8_t *p, size_t n) {
@@ -83,6 +84,8 @@ static void put_f64(struct writer *w, double v) {
   uint64_t bits;
   uint8_t b[8];
   memcpy(&bits, &v, sizeof bits);
+  if (((bits >> 52) & 0x7FF) == 0x7FF)
+    w->not_finite = true;
   for (int i = 0; i < 8; i++)
     b[i] = (uint8_t)(bits >> (8 * i));
   put_bytes(w, b, 8);
@@ -135,7 +138,7 @@ static unsigned level_kind(const struct block *b) {
 
 uint8_t *design_to_fcd(struct design *design, size_t *len,
                        char err[FCD_ERR_MAX]) {
-  struct writer w = {NULL, 0, 0, false};
+  struct writer w = {NULL, 0, 0, false, false};
   struct joint_index ji = {NULL, 0};
   uint8_t *result = NULL;
 
@@ -252,6 +255,10 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
     }
   }
 
+  if (w.not_finite) {
+    set_err(err, "a number is not finite");
+    goto fail;
+  }
   put_u32(&w, crc32_zlib(w.mem, w.len));
   if (w.failed) {
     set_err(err, "out of memory");
