@@ -190,6 +190,77 @@ def test_writer_refuses_a_number_the_reader_would_reject(tmp_path):
     assert r.returncode != 0 and "not finite" in r.stderr
 
 
+def _hx(x):
+    return "%016x" % struct.unpack("<Q", struct.pack("<d", x))[0]
+
+
+def test_golden_file_pins_the_format(tmp_path):
+    """A file built by hand here, byte by byte from the spec (a third writer),
+    with its expected dump written out. Fails if the encoder and the reference
+    change together."""
+    f = lambda *v: b"".join(struct.pack("<d", x) for x in v)  # noqa: E731
+    u = lambda *v: struct.pack("<%dI" % len(v), *v)  # noqa: E731
+    joints = [(float(i), float(-i)) for i in range(19)]
+    lvl = [
+        (0, (1.0, 2.0, 3.0, 4.0, 0.5)),
+        (1, (5.0, 6.0, 7.0, 8.0, -0.5)),
+        (2, (9.0, 10.0, 11.0)),
+        (3, (12.0, 13.0, 14.0)),
+    ]
+    box = (100.0, 50.0, 20.0, 10.0, 0.25)
+    rods = [
+        (1, (1.0, 2.0, 3.0, 4.0, (5.0, 6.0, 7.0, 8.0), 1, 2)),
+        (2, (9.0, 8.0, 7.0, 6.0, (5.0, 4.0, 3.0, 2.0), 9, 14)),
+    ]
+    wa = (25.0, 1.5, 1, 1, 5, (6, 7, 8, 9), (10, 11, 12, 13))
+    wb = (10.0, -1.5, 2, 0, 14, (15, 16, 17, 18), None)
+    b = b"FCDS" + struct.pack("<Hi", 1, 42) + f(0, 1, 2, 3) + f(4, 5, 6, 7)
+    b += u(len(joints)) + b"".join(f(*j) for j in joints)
+    b += u(len(lvl)) + b"".join(bytes([k]) + f(*v) for k, v in lvl)
+    b += u(5)
+    b += bytes([0]) + f(*box) + u(0, 1, 2, 3, 4)
+    for k, (x, y, ln, an, e, fr, to) in rods:
+        b += bytes([k]) + f(x, y, ln, an, *e) + u(fr, to)
+    for r, an, sp, g, c, spk, inner in (wa, wb):
+        b += bytes([3]) + f(r, an) + bytes([sp, g]) + u(c, *spk)
+        b += bytes([0]) if inner is None else bytes([1]) + u(*inner)
+    b += struct.pack("<I", zlib.crc32(b))
+    d = [
+        "fcd 1",
+        "level_id 42",
+        "build_area " + " ".join(_hx(x) for x in (0, 1, 2, 3)),
+        "goal_area " + " ".join(_hx(x) for x in (4, 5, 6, 7)),
+        "joints 19",
+    ]
+    d += [f"joint {i} {_hx(x)} {_hx(y)}" for i, (x, y) in enumerate(joints)]
+    d.append("level_blocks 4")
+    d += [
+        f"level_block {i} {k} " + " ".join(_hx(x) for x in v)
+        for i, (k, v) in enumerate(lvl)
+    ]
+    d.append("design_blocks 5")
+    d.append("goal_box 0 " + " ".join(_hx(x) for x in box) + " 0 1 2 3 4")
+    for i, (k, (x, y, ln, an, e, fr, to)) in enumerate(rods, 1):
+        th = 8 if k == 1 else 4
+        d.append(
+            f"rod {i} {th} "
+            + " ".join(_hx(v) for v in (x, y, ln, an, *e))
+            + f" {fr} {to}"
+        )
+    for i, (r, an, sp, g, c, spk, inner) in enumerate((wa, wb), 3):
+        tail = "-" if inner is None else " ".join(map(str, inner))
+        d.append(
+            f"wheel {i} {_hx(r)} {_hx(an)} {sp} {g} {c} "
+            + " ".join(map(str, spk))
+            + " "
+            + tail
+        )
+    expected = "\n".join(d) + "\n"
+    fcd = tmp_path / "golden.fcd"
+    fcd.write_bytes(b)
+    agree_on_good_file(tmp_path, fcd, expected)
+
+
 def test_crc32_known_answer():
     assert zlib.crc32(b"123456789") == 0xCBF43926
 
