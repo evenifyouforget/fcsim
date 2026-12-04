@@ -4,7 +4,7 @@ This is the whole specification. A reader needs nothing else. A file holds one d
 
 ## Layout rules
 
-These say exactly how many bytes everything takes.
+These say exactly what size everything has in the file. Wherever a rule says the file is INVALID, no reader may accept it: there is no partial result.
 
 ```
 // Fields are stored one after another, in the order they are written. No padding, no
@@ -13,29 +13,33 @@ These say exactly how many bytes everything takes.
 // All numbers are little-endian. An f64 is the raw 8 bytes of an IEEE-754 double.
 // T[n]        exactly n values of T in a row. The count is not stored (n is part of the spec).
 // vec<T>      count: u32 (4 bytes), then that many values of T.
-//             The count must fit in the rest of the file, or reject the file.
+//             The count must fit in the rest of the file, otherwise the file is INVALID.
 // maybe<T>    present: u8 (1 byte, must be 0 or 1), then one T only if present is 1.
+//             The size is 1 byte when absent, and 1 byte plus the size of T when present.
 // ref(table)  index: u32 (4 bytes): a position in the named table of this file, from 0.
-//             It must be less than the table's length, or reject the file.
+//             It must be less than the table's length, otherwise the file is INVALID.
 // match F { 0 => X, 1 => Y }
-//             stores NO bytes of its own. The earlier field F (always a u8 here) already chose
-//             the variant, so the bytes of the chosen struct (X or Y) follow, and nothing else.
-//             A value of F that is not listed: reject the file.
+//             has no size of its own. The earlier field F (always a u8 here) already chose
+//             the variant, so the file holds the chosen struct (X or Y) and nothing else.
+//             The size is the size of the chosen struct only, not the larger of the two.
+//             A value of F that is not listed makes the file INVALID.
 // 'ABCD'      four ASCII letters, stored as those four bytes in that order (41 42 43 44).
 //             It is a 4-byte tag, not a number, so there is no byte-order question.
-// check, derived, "= value" and a struct's (parameter): take no bytes. A `check` is a rule
-//             the file must obey or be rejected. A `derived` is a value worked out from the
-//             data. Nothing for them is in the file.
+// check, derived, "= value" and a struct's (parameter): have no size. A `check` is a rule
+//             the file must obey, otherwise the file is INVALID. A `derived` is a value
+//             worked out from the data. Nothing for them is in the file.
 ```
 
-A file that breaks any `check`, runs out of bytes, or has bytes left over after `crc32` is rejected. There is no partial result.
+A file is INVALID if it breaks any `check`, runs out of bytes, or has bytes left over after `crc32`.
+
+Values are deliberately not range-checked: a radius may be zero or negative, a rod may have the same joint at both ends, and coordinates may be huge. The file must be able to hold any design that can be loaded from XML or made in the editor, so a reader must not add range checks of its own. The only value rules are the `check`s below (finite numbers, and the structural rules).
 
 ## The format
 
 ```
 struct file {
-  magic: u32 = 'FCDS'                   // 4 bytes 46 43 44 53; reject anything else
-  version: u16 = 1                      // reject anything else
+  magic: u32 = 'FCDS'                   // 4 bytes 46 43 44 53; any other value makes the file INVALID
+  version: u16 = 1                      // any other value makes the file INVALID
   level_id: i32                         // the level this design is for; -1: not for any level
   build_area: area                      // where the player may build
   goal_area: area                       // where the goal blocks must end up
@@ -155,6 +159,6 @@ wheel <index> <radius> <angle> <spin> <is_goal> <center> <s0> <s1> <s2> <s3> <in
 
 Every `<index>` counts from 0 within its own list: joints, level blocks, and design blocks (all three kinds of design block share one count). A `<center>`, `<from>` and similar joint reference is the joint's index. `thickness` is 8 or 4. For a wheel, `<inner>` is `-` when absent, or four joint indexes `i0 i1 i2 i3`.
 
-## Rejecting files
+## Invalid files
 
-A reader must reject every file that breaks a rule above. This includes a wrong magic or version, a bad CRC, too few or too many bytes, a count that does not fit in the file, a ref past the end of its table, a kind or flag value not listed, a non-finite number, a joint used by nothing, a joint owned twice (by two blocks, or twice by one), and a wheel whose `inner` does not match its radius.
+A file is INVALID if it breaks any rule above, and a reader must not accept it. This includes a wrong magic or version, a bad CRC, too few or too many bytes, a count that does not fit in the file, a ref past the end of its table, a kind or flag value not listed, a non-finite number, a joint used by nothing, a joint owned twice (by two blocks, or twice by one), and a wheel whose `inner` does not match its radius.
