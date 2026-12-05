@@ -695,8 +695,12 @@ function on_text(text, xml_str, level_ids, attempt) {
     .split("")
     .reverse()
     .join("");
+  // exactSave populating both flags is intentional.
+  // normal save (here) -> normal load (there) -> normal save (there)
+  // exact save (here) -> exact load (there) -> exact save (there)
+  let exact_save_str = params.get("exactSave") === "1" ? "&exactSave=1&exactLoad=1" : "";
   design_link.innerHTML = design_link.href =
-    self_url_full() + "?designId=" + text + "&checksum=" + export_checksum_str;
+    self_url_full() + "?designId=" + text + "&checksum=" + export_checksum_str + exact_save_str;
   design_link.style.display = "block";
 }
 
