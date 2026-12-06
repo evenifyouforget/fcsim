@@ -725,6 +725,9 @@ function save_design(event) {
   let name = alloc_str(data.get("name"));
   let desc = alloc_str(data.get("description"));
 
+  // exact save is chosen on every save; the load setting stays as it was
+  inst.exports.set_exact(exact_load, data.get("exact_save") ? 1 : 0);
+
   let xml = inst.exports.do_export(user, name, desc);
   let len = inst.exports.strlen(xml);
   last_exported_checksum = inst.exports.get_main_design_checksum();
@@ -735,16 +738,18 @@ function save_design(event) {
   post_save(xml_str, save_attempts(xml_str), 0);
 }
 
+// exact number handling for loading and saving (#59), off by default.
+// exactSave=1 only ticks the "Exact save" box in the save menu.
+let exact_load = params.get("exactLoad") === "1" ? 1 : 0;
+document.getElementById("exact_save").checked =
+  params.get("exactSave") === "1";
+
 function init_module(results) {
   let module = results[0];
 
   inst = module.instance;
 
-  // exact number handling for loading and saving (#59), off by default
-  inst.exports.set_exact(
-    params.get("exactLoad") === "1" ? 1 : 0,
-    params.get("exactSave") === "1" ? 1 : 0,
-  );
+  inst.exports.set_exact(exact_load, params.get("exactSave") === "1" ? 1 : 0);
 
   for (let i = 1; i < results.length; ++i) {
     let buffer = results[i];
