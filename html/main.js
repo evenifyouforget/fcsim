@@ -698,8 +698,7 @@ function on_text(text, xml_str, level_ids, attempt) {
   // exactSave populating both flags is intentional.
   // normal save (here) -> normal load (there) -> normal save (there)
   // exact save (here) -> exact load (there) -> exact save (there)
-  let exact_save_str =
-    params.get("exactSave") === "1" ? "&exactSave=1&exactLoad=1" : "";
+  let exact_save_str = last_save_exact ? "&exactSave=1&exactLoad=1" : "";
   design_link.innerHTML = design_link.href =
     self_url_full() +
     "?designId=" +
@@ -736,7 +735,8 @@ function save_design(event) {
   let desc = alloc_str(data.get("description"));
 
   // exact save is chosen on every save; the load setting stays as it was
-  inst.exports.set_exact(exact_load, data.get("exact_save") ? 1 : 0);
+  last_save_exact = data.get("exact_save") ? 1 : 0;
+  inst.exports.set_exact(exact_load, last_save_exact);
 
   let xml = inst.exports.do_export(user, name, desc);
   let len = inst.exports.strlen(xml);
@@ -751,6 +751,7 @@ function save_design(event) {
 // exact number handling for loading and saving (#59), off by default.
 // exactSave=1 only ticks the "Exact save" box in the save menu.
 let exact_load = params.get("exactLoad") === "1" ? 1 : 0;
+let last_save_exact = 0; // the box as it was for the latest save
 document.getElementById("exact_save").checked =
   params.get("exactSave") === "1";
 
