@@ -752,8 +752,7 @@ function save_design(event) {
 // exactSave=1 only ticks the "Exact save" box in the save menu.
 let exact_load = params.get("exactLoad") === "1" ? 1 : 0;
 let last_save_exact = 0; // the box as it was for the latest save
-document.getElementById("exact_save").checked =
-  params.get("exactSave") === "1";
+document.getElementById("exact_save").checked = params.get("exactSave") === "1";
 
 function init_module(results) {
   let module = results[0];
