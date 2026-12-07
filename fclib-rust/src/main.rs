@@ -24,6 +24,15 @@ impl FCSerialize for f64 {
                 .expect("Unable to convert slice to array"),
         );
         *starting_from_index += 8;
+        // a general serialization library would not assert this, but .fcd requires finite
+        /*
+        if not *self.is_finite() {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "f64 must be finite",
+            ));
+        }
+        */
         Ok(())
     }
 
@@ -94,6 +103,38 @@ impl FCSerialize for u8 {
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
         buffer.extend_from_slice(&self.to_le_bytes());
+        Ok(())
+    }
+}
+
+impl FCSerialize for bool {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        if *starting_from_index + 1 >= buffer.len() {
+            return Err(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Not enough bytes",
+            ));
+        }
+        match buffer[0] {
+            0 => {
+                *self = false;
+            },
+            1 => {
+                *self = true;
+            },
+            _ => {
+                return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "bool must be 0 or 1",
+            ));
+            }
+        }
+        *starting_from_index += 1;
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        buffer.push(if *self {1} else {0});
         Ok(())
     }
 }
@@ -298,8 +339,8 @@ enum DesignShape {
         angle: f64,
         left_end: Position,
         right_end: Position,
-        from: RefJoint,
-        to: RefJoint,
+        left_joint: RefJoint,
+        right_joint: RefJoint,
     },
     Wheel {
         radius: f64,
@@ -349,10 +390,39 @@ impl FCSerialize for DesignBlock {
                 self.shape = DesignShape::GoalRect{center, size, angle, joints};
             },
             1 | 2 => {
-                todo!();
+                let mut center = Position::default();
+                center.read(starting_from_index, buffer)?;
+                let mut length = f64::default();
+                length.read(starting_from_index, buffer)?;
+                let mut angle = f64::default();
+                angle.read(starting_from_index, buffer)?;
+                let mut left_end = Position::default();
+                left_end.read(starting_from_index, buffer)?;
+                let mut right_end = Position::default();
+                right_end.read(starting_from_index, buffer)?;
+                let mut left_joint = RefJoint::default();
+                left_joint.read(starting_from_index, buffer)?;
+                let mut right_joint = RefJoint::default();
+                right_joint.read(starting_from_index, buffer)?;
+                self.shape = DesignShape::Rod{center, length, angle, left_end, right_end, left_joint, right_joint};
             },
             3 => {
-todo!();
+                let mut radius = f64::default();
+                radius.read(starting_from_index, buffer)?;
+                let mut angle = f64::default();
+                angle.read(starting_from_index, buffer)?;
+                let mut spin = WheelDirection::default();
+                spin.read(starting_from_index, buffer)?;
+                let mut is_goal = bool::default();
+                is_goal.read(starting_from_index, buffer)?;
+                let mut core_joints = <[RefJoint; 5]>::default();
+                core_joints.read(starting_from_index, buffer)?;
+                let mut optional_joints = if radius > 20.0 {
+                    let mut optional_joints_content = <[RefJoint; 4]>::default();
+                    optional_joints_content.read(starting_from_index, buffer)?;
+                    Some(optional_joints_content)
+                } else {None};
+                self.shape = DesignShape::Wheel{radius, angle, spin, is_goal, core_joints, optional_joints};
             },
             _ => {
                 return Err(std::io::Error::new(
@@ -371,9 +441,33 @@ todo!();
                 ErrorKind::InvalidData,
                 "DesignBlock kind was Invalid",
             ));},
-            _ => {todo!();}
+            DesignShape::GoalRect{ref center, ref size, ref angle, ref joints} => {
+                center.write(buffer)?;
+                size.write(buffer)?;
+                angle.write(buffer)?;
+                joints.write(buffer)?;
+            },
+            DesignShape::Rod{ref center, ref length, ref angle, ref left_end, ref right_end, ref left_joint, ref right_joint} => {
+                center.write(buffer)?;
+                length.write(buffer)?;
+                angle.write(buffer)?;
+                left_end.write(buffer)?;
+                right_end.write(buffer)?;
+                left_joint.write(buffer)?;
+                right_joint.write(buffer)?;
+            }
+            DesignShape::Wheel{ref radius, ref angle, ref spin, ref is_goal, ref core_joints, ref optional_joints} => {
+                radius.write(buffer)?;
+                angle.write(buffer)?;
+                spin.write(buffer)?;
+                is_goal.write(buffer)?;
+                core_joints.write(buffer)?;
+                if let Some(optional_joints_content) = optional_joints {
+                    optional_joints_content.write(buffer)?;
+                }
+            }
         }
-        //Ok(())
+        Ok(())
     }
 }
 
