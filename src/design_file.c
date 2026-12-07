@@ -257,6 +257,12 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
     set_err(err, "out of memory");
     goto fail;
   }
+  /* Never hand out a file the reader would reject (a non-finite number, a
+   * wheel whose inner joints do not match its radius, ...). */
+  struct design *back = design_from_fcd(w.mem, w.len, err);
+  if (!back)
+    goto fail;
+  free_design(back);
   *len = w.len;
   result = w.mem;
   w.mem = NULL;
