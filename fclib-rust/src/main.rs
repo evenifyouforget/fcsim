@@ -690,11 +690,11 @@ fn main() {
     if let Ok(fcd_raw_in) = read_stdin_until_eof() {
         let mut design = FrozenDesign::default();
         let mut starting_from_index = 0;
-        if let Err(_) = design.read(&mut starting_from_index, &fcd_raw_in[..]) {
+        if design.read(&mut starting_from_index, &fcd_raw_in[..]).is_err() {
             std::process::exit(exitcode::DATAERR);
         }
         let mut fcd_raw_out = Vec::<u8>::default();
-        if let Err(_) = design.write(&mut fcd_raw_out) {
+        if design.write(&mut fcd_raw_out).is_err() {
             std::process::exit(exitcode::SOFTWARE);
         }
         assert_eq!(&fcd_raw_out, &fcd_raw_in);
