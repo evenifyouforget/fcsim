@@ -1,4 +1,3 @@
-use std::error::Error;
 use std::io::{ErrorKind, Read};
 
 // serde won't give us the right data layout, so we'll define it ourselves
@@ -24,7 +23,7 @@ impl FCSerialize for f64 {
         Ok(())
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, _buffer: &mut Vec<u8>) -> std::io::Result<()> {
         Ok(())
     }
 }
@@ -130,7 +129,7 @@ fn read_stdin_until_eof() -> std::io::Result<Vec<u8>> {
  * Asserts that re-serializing produces the same bytes
  */
 fn main() {
-    if let Ok(fcd_raw_in) = read_stdin_until_eof() {
+    if let Ok(_fcd_raw_in) = read_stdin_until_eof() {
     } else {
         eprintln!("Unable to read stdin");
         std::process::exit(exitcode::NOINPUT);
