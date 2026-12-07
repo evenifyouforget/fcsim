@@ -666,7 +666,45 @@ impl FCSerialize for FrozenDesign {
                 "Computed CRC32 does not match CRC32 at end of file",
             ));
         }
-        // TODO joint checks
+        // joint checks
+        let mut joint_used = vec![false; self.joints.len()];
+        let mut joint_owned = vec![0; self.joints.len()];
+        for block in self.design_blocks {
+            match block.shape {
+                DesignShape::Invalid => {
+                    return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "DesignShape was Invalid",
+            ));
+                },
+                DesignShape::GoalRect { center, size, angle, joints } => {
+                    for joint in joints {
+                        if let Ok(index) = TryInto::<usize>::try_into(joint.index) {
+if index >= joints.len() {
+return Err(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    "JointRef index out of range",
+                ));
+                        }
+                        joint_used.get_mut(index).map(|value| {*value=true;});
+                        joint_owned.get_mut(index).map(|value| {*value+=true;});
+                        } else {
+                            return Err(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    "Failed to cast u32 to usize",
+                ));
+                        }
+                        
+                    }
+                },
+                DesignShape::Rod { center, length, angle, left_end, right_end, left_joint, right_joint } => {
+
+                },
+                DesignShape::Wheel { radius, angle, spin, is_goal, core_joints, optional_joints } => {
+
+                },
+            }
+        }
         Ok(())
     }
 
