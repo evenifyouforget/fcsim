@@ -718,8 +718,139 @@ fn main() {
             std::process::exit(exitcode::SOFTWARE);
         }
         assert_eq!(&fcd_raw_out, &fcd_raw_in);
+        // print text format
+        if let Err(err) = print_design(design) {
+            eprintln!("Failed to print text form of design: {err}");
+            std::process::exit(exitcode::SOFTWARE);
+        }
     } else {
         eprintln!("Unable to read stdin");
         std::process::exit(exitcode::NOINPUT);
     }
+}
+
+trait FCTextFormat {
+    fn to_fc_text(&self) -> String;
+}
+
+impl FCTextFormat for f64 {
+    fn to_fc_text(&self) -> String {
+        let as_bytes = self.to_le_bytes();
+        let as_int = u64::from_le_bytes(as_bytes);
+        format!("{as_int:x}")
+    }
+}
+
+impl FCTextFormat for Position {
+    fn to_fc_text(&self) -> String {
+        let x = self.x.to_fc_text();
+        let y = self.y.to_fc_text();
+        format!("{x} {y}")
+    }
+}
+
+impl FCTextFormat for RectSize {
+    fn to_fc_text(&self) -> String {
+        let width = self.width.to_fc_text();
+        let height = self.height.to_fc_text();
+        format!("{width} {height}")
+    }
+}
+
+impl FCTextFormat for Area {
+    fn to_fc_text(&self) -> String {
+        let center = self.center.to_fc_text();
+        let size = self.size.to_fc_text();
+        format!("{center} {size}")
+    }
+}
+
+impl FCTextFormat for RefJoint {
+    fn to_fc_text(&self) -> String {
+        let index = self.index;
+        format!("{index}")
+    }
+}
+
+impl <T: FCTextFormat, const N: usize> FCTextFormat for [T; N] {
+    fn to_fc_text(&self) -> String {
+        if N == 0 {
+            return "".to_string();
+        }
+        let mut result = self[0].to_fc_text();
+        for i in 1..N {
+            result.push(' ');
+            result.push_str(&self[i].to_fc_text());
+        }
+        result
+    }
+}
+
+impl FCTextFormat for WheelDirection {
+    fn to_fc_text(&self) -> String {
+        format!("{}", match self {
+            WheelDirection::Neutral => 0,
+            WheelDirection::Clockwise => 1,
+            WheelDirection::Counterclockwise => 2,
+        })
+    }
+}
+
+impl <T: FCTextFormat> FCTextFormat for Option<T> {
+    fn to_fc_text(&self) -> String {
+        match self {
+            Some(value) => value.to_fc_text(),
+            None => "-".to_string(),
+        }
+    }
+}
+
+fn print_design(design: FrozenDesign) -> std::io::Result<()> {
+    println!("fcd 1");
+    println!("level_id {}", design.level_id);
+    println!("build_area {}", design.build_area.to_fc_text());
+    println!("goal_area {}", design.goal_area.to_fc_text());
+    println!("joints {}", design.joints.len());
+    for (index, joint) in design.joints.iter().enumerate() {
+        println!("joint {} {}", index, joint.position.to_fc_text());
+    }
+    println!("level_blocks {}", design.level_blocks.len());
+    for (index, block) in design.level_blocks.iter().enumerate() {
+        match &block.shape {
+            LevelShape::Invalid => {
+                return Err(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    "LevelShape was Invalid",
+                ));
+            },
+            LevelShape::Rect { size, angle } => {
+                println!("level_block {} {} {} {} {}", index, block.kind, block.center.to_fc_text(), size.to_fc_text(), angle.to_fc_text());
+            },
+            LevelShape::Circle { radius } => {
+                println!("level_block {} {} {} {}", index, block.kind, block.center.to_fc_text(), radius.to_fc_text());
+            },
+        }
+    }
+    println!("design_blocks {}", design.design_blocks.len());
+    for (index, block) in design.design_blocks.iter().enumerate() {
+        match &block.shape {
+            DesignShape::Invalid => {
+                return Err(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    "DesignShape was Invalid",
+                ));
+            },
+            DesignShape::GoalRect { center, size, angle, joints } => {
+                println!("goal_box {} {} {} {} {}", index, center.to_fc_text(), size.to_fc_text(), angle.to_fc_text(), joints.to_fc_text());
+            },
+            DesignShape::Rod { center, length, angle, left_end, right_end, left_joint, right_joint } => {
+                let thickness = if block.kind == 1 {8} else {4};
+                println!("rod {} {} {} {} {} {} {} {} {}", index, thickness, center.to_fc_text(), length.to_fc_text(), angle.to_fc_text(), left_end.to_fc_text(), right_end.to_fc_text(), left_joint.to_fc_text(), right_joint.to_fc_text());
+            },
+            DesignShape::Wheel { radius, angle, spin, is_goal, core_joints, optional_joints } => {
+                println!("goal_box {} {} {} {} {} {} {}", index, radius.to_fc_text(), angle.to_fc_text(), spin.to_fc_text(), is_goal, core_joints.to_fc_text(), optional_joints.to_fc_text());
+            },
+        }
+    }
+    Ok(())
 }
