@@ -691,8 +691,12 @@ impl FCSerialize for FrozenDesign {
                                     "JointRef index out of range",
                                 ));
                             }
-                            if let Some(value) = joint_used.get_mut(index) { *value = true; }
-                            if let Some(value) = joint_owned.get_mut(index) { *value += 1; }
+                            if let Some(value) = joint_used.get_mut(index) {
+                                *value = true;
+                            }
+                            if let Some(value) = joint_owned.get_mut(index) {
+                                *value += 1;
+                            }
                         } else {
                             return Err(std::io::Error::new(
                                 ErrorKind::InvalidData,
@@ -719,7 +723,9 @@ impl FCSerialize for FrozenDesign {
                                     "JointRef index out of range",
                                 ));
                             }
-                            if let Some(value) = joint_used.get_mut(index) { *value = true; }
+                            if let Some(value) = joint_used.get_mut(index) {
+                                *value = true;
+                            }
                         } else {
                             return Err(std::io::Error::new(
                                 ErrorKind::InvalidData,
@@ -748,8 +754,12 @@ impl FCSerialize for FrozenDesign {
                                     "JointRef index out of range",
                                 ));
                             }
-                            if let Some(value) = joint_used.get_mut(index) { *value = true; }
-                            if let Some(value) = joint_owned.get_mut(index) { *value += 1; }
+                            if let Some(value) = joint_used.get_mut(index) {
+                                *value = true;
+                            }
+                            if let Some(value) = joint_owned.get_mut(index) {
+                                *value += 1;
+                            }
                         } else {
                             return Err(std::io::Error::new(
                                 ErrorKind::InvalidData,
