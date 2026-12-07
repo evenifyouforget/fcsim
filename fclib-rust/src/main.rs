@@ -24,15 +24,13 @@ impl FCSerialize for f64 {
                 .expect("Unable to convert slice to array"),
         );
         *starting_from_index += 8;
-        // a general serialization library would not assert this, but .fcd rPartialEquires finite
-        /*
-        if not *self.is_finite() {
+        // a general serialization library would not assert this, but .fcd requires finite
+        if !self.is_finite() {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 "f64 must be finite",
             ));
         }
-        */
         Ok(())
     }
 
@@ -79,6 +77,29 @@ impl FCSerialize for u32 {
                 .expect("Unable to convert slice to array"),
         );
         *starting_from_index += 4;
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        buffer.extend_from_slice(&self.to_le_bytes());
+        Ok(())
+    }
+}
+
+impl FCSerialize for u16 {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        if *starting_from_index + 2 >= buffer.len() {
+            return Err(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Not enough bytes",
+            ));
+        }
+        *self = u16::from_le_bytes(
+            buffer[*starting_from_index..*starting_from_index + 2]
+                .try_into()
+                .expect("Unable to convert slice to array"),
+        );
+        *starting_from_index += 2;
         Ok(())
     }
 
@@ -374,6 +395,63 @@ impl <T: FCSerialize, const N: usize> FCSerialize for [T; N] {
     }
 }
 
+impl <T: FCSerialize + Default> FCSerialize for Vec<T> {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        self.clear();
+        let mut num_elements = u32::default();
+        num_elements.read(starting_from_index, buffer)?;
+        for _ in 0..num_elements {
+            let mut element = T::default();
+            element.read(starting_from_index, buffer)?;
+            self.push(element);
+        }
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        if let Ok(num_elements) = TryInto::<u32>::try_into(self.len()) {
+        num_elements.write(buffer)?;
+        } else {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "Vec too large to be written",
+            ));
+        }
+        for element in self {
+            element.write(buffer)?;
+        }
+        Ok(())
+    }
+}
+
+impl <T: FCSerialize + Default> FCSerialize for Option<T> {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        let mut is_some = bool::default();
+        is_some.read(starting_from_index, buffer)?;
+        if is_some {
+            let mut inner = T::default();
+            inner.read(starting_from_index, buffer)?;
+            *self = Some(inner);
+        } else {
+            *self = None;
+        }
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        match self {
+            Some(inner) => {
+                true.write(buffer)?;
+                inner.write(buffer)?;
+            },
+            None => {
+                false.write(buffer)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl FCSerialize for DesignBlock {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
         self.kind.read(starting_from_index, buffer)?;
@@ -417,11 +495,14 @@ impl FCSerialize for DesignBlock {
                 is_goal.read(starting_from_index, buffer)?;
                 let mut core_joints = <[RefJoint; 5]>::default();
                 core_joints.read(starting_from_index, buffer)?;
-                let optional_joints = if radius > 20.0 {
-                    let mut optional_joints_content = <[RefJoint; 4]>::default();
-                    optional_joints_content.read(starting_from_index, buffer)?;
-                    Some(optional_joints_content)
-                } else {None};
+                let mut optional_joints = Option::<[RefJoint; 4]>::default();
+                optional_joints.read(starting_from_index, buffer)?;
+                if optional_joints.is_some() != (radius > 20.0) {
+                    return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "Constraint violated: (inner.present == 1) == (radius > 20)",
+            ));
+                }
                 self.shape = DesignShape::Wheel{radius, angle, spin, is_goal, core_joints, optional_joints};
             },
             _ => {
@@ -462,9 +543,7 @@ impl FCSerialize for DesignBlock {
                 spin.write(buffer)?;
                 is_goal.write(buffer)?;
                 core_joints.write(buffer)?;
-                if let Some(optional_joints_content) = optional_joints {
-                    optional_joints_content.write(buffer)?;
-                }
+                optional_joints.write(buffer)?;
             }
         }
         Ok(())
@@ -482,6 +561,40 @@ struct FrozenDesign {
     joints: Vec<Joint>,
     level_blocks: Vec<LevelBlock>,
     design_blocks: Vec<DesignBlock>,
+}
+
+impl FCSerialize for FrozenDesign {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        let mut magic = <[u8; 4]>::default();
+        magic.read(starting_from_index, buffer)?;
+        if magic != [46, 43, 44, 53] {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "Magic bytes do not match FCDS exactly",
+            ));
+        }
+        let mut version = u16::default();
+        version.read(starting_from_index, buffer)?;
+        if version != 1 {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "Only version 1 is supported",
+            ));
+        }
+        self.level_id.read(starting_from_index, buffer)?;
+        self.build_area.read(starting_from_index, buffer)?;
+        self.goal_area.read(starting_from_index, buffer)?;
+        self.joints.read(starting_from_index, buffer)?;
+        self.level_blocks.read(starting_from_index, buffer)?;
+        self.design_blocks.read(starting_from_index, buffer)?;
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        let magic: [u8; 4] = [46, 43, 44, 53];
+        magic.write(buffer)?;
+        Ok(())
+    }
 }
 
 fn read_stdin_until_eof() -> std::io::Result<Vec<u8>> {
