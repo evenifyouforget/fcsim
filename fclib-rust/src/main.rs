@@ -881,9 +881,9 @@ impl<T: FCTextFormat, const N: usize> FCTextFormat for [T; N] {
             return "".to_string();
         }
         let mut result = self[0].to_fc_text();
-        for i in 1..N {
+        for item in self.iter().take(N).skip(1) {
             result.push(' ');
-            result.push_str(&self[i].to_fc_text());
+            result.push_str(&item.to_fc_text());
         }
         result
     }
