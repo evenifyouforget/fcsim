@@ -139,15 +139,15 @@ impl FCSerialize for bool {
         match buffer[0] {
             0 => {
                 *self = false;
-            },
+            }
             1 => {
                 *self = true;
-            },
+            }
             _ => {
                 return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "bool must be 0 or 1",
-            ));
+                    ErrorKind::InvalidData,
+                    "bool must be 0 or 1",
+                ));
             }
         }
         *starting_from_index += 1;
@@ -155,7 +155,7 @@ impl FCSerialize for bool {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        buffer.push(if *self {1} else {0});
+        buffer.push(if *self { 1 } else { 0 });
         Ok(())
     }
 }
@@ -257,9 +257,15 @@ impl FCSerialize for RefJoint {
 // Needs special handling because the enum tag is not located next to the contents
 #[derive(Default, Debug, PartialEq)]
 enum LevelShape {
-    #[default] Invalid,
-    Rect { size: RectSize, angle: f64 },
-    Circle { radius: f64 },
+    #[default]
+    Invalid,
+    Rect {
+        size: RectSize,
+        angle: f64,
+    },
+    Circle {
+        radius: f64,
+    },
 }
 
 #[derive(Default, Debug, PartialEq)]
@@ -275,22 +281,22 @@ impl FCSerialize for LevelBlock {
         self.center.read(starting_from_index, buffer)?;
         match self.kind {
             0 | 1 => {
-            let mut size = RectSize::default();
-            size.read(starting_from_index, buffer)?;
-            let mut angle = f64::default();
-            angle.read(starting_from_index, buffer)?;
-            self.shape = LevelShape::Rect{size, angle};
-            },
+                let mut size = RectSize::default();
+                size.read(starting_from_index, buffer)?;
+                let mut angle = f64::default();
+                angle.read(starting_from_index, buffer)?;
+                self.shape = LevelShape::Rect { size, angle };
+            }
             2 | 3 => {
-            let mut radius = f64::default();
-            radius.read(starting_from_index, buffer)?;
-            self.shape = LevelShape::Circle{radius};
-            },
+                let mut radius = f64::default();
+                radius.read(starting_from_index, buffer)?;
+                self.shape = LevelShape::Circle { radius };
+            }
             _ => {
                 return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "LevelBlock kind must be <= 3",
-            ));
+                    ErrorKind::InvalidData,
+                    "LevelBlock kind must be <= 3",
+                ));
             }
         }
         Ok(())
@@ -300,12 +306,22 @@ impl FCSerialize for LevelBlock {
         self.kind.write(buffer)?;
         self.center.write(buffer)?;
         match self.shape {
-            LevelShape::Invalid => {return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "LevelBlock kind was Invalid",
-            ));}
-            LevelShape::Rect{ref size, ref angle} => {size.write(buffer)?; angle.write(buffer)?;}
-            LevelShape::Circle{ref radius} => {radius.write(buffer)?;}
+            LevelShape::Invalid => {
+                return Err(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    "LevelBlock kind was Invalid",
+                ));
+            }
+            LevelShape::Rect {
+                ref size,
+                ref angle,
+            } => {
+                size.write(buffer)?;
+                angle.write(buffer)?;
+            }
+            LevelShape::Circle { ref radius } => {
+                radius.write(buffer)?;
+            }
         }
         Ok(())
     }
@@ -313,7 +329,8 @@ impl FCSerialize for LevelBlock {
 
 #[derive(Default, Debug, PartialEq)]
 enum WheelDirection {
-    #[default] Neutral,
+    #[default]
+    Neutral,
     Clockwise,
     Counterclockwise,
 }
@@ -323,13 +340,21 @@ impl FCSerialize for WheelDirection {
         let mut spin = u8::default();
         spin.read(starting_from_index, buffer)?;
         match spin {
-            0 => {*self = WheelDirection::Neutral;}
-            1 => {*self = WheelDirection::Clockwise;}
-            2 => {*self = WheelDirection::Counterclockwise;}
-            _ => {return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "WheelDirection must be <= 2",
-            ));}
+            0 => {
+                *self = WheelDirection::Neutral;
+            }
+            1 => {
+                *self = WheelDirection::Clockwise;
+            }
+            2 => {
+                *self = WheelDirection::Counterclockwise;
+            }
+            _ => {
+                return Err(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    "WheelDirection must be <= 2",
+                ));
+            }
         }
         Ok(())
     }
@@ -338,7 +363,7 @@ impl FCSerialize for WheelDirection {
         let spin: u8 = match self {
             WheelDirection::Neutral => 0,
             WheelDirection::Clockwise => 1,
-            WheelDirection::Counterclockwise => 2
+            WheelDirection::Counterclockwise => 2,
         };
         spin.write(buffer)?;
         Ok(())
@@ -347,7 +372,8 @@ impl FCSerialize for WheelDirection {
 
 #[derive(Default, Debug, PartialEq)]
 enum DesignShape {
-    #[default] Invalid,
+    #[default]
+    Invalid,
     GoalRect {
         center: Position,
         size: RectSize,
@@ -379,7 +405,7 @@ struct DesignBlock {
     shape: DesignShape,
 }
 
-impl <T: FCSerialize, const N: usize> FCSerialize for [T; N] {
+impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
         for element in self {
             element.read(starting_from_index, buffer)?;
@@ -395,7 +421,7 @@ impl <T: FCSerialize, const N: usize> FCSerialize for [T; N] {
     }
 }
 
-impl <T: FCSerialize + Default> FCSerialize for Vec<T> {
+impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
         self.clear();
         let mut num_elements = u32::default();
@@ -410,7 +436,7 @@ impl <T: FCSerialize + Default> FCSerialize for Vec<T> {
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
         if let Ok(num_elements) = TryInto::<u32>::try_into(self.len()) {
-        num_elements.write(buffer)?;
+            num_elements.write(buffer)?;
         } else {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
@@ -424,7 +450,7 @@ impl <T: FCSerialize + Default> FCSerialize for Vec<T> {
     }
 }
 
-impl <T: FCSerialize + Default> FCSerialize for Option<T> {
+impl<T: FCSerialize + Default> FCSerialize for Option<T> {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
         let mut is_some = bool::default();
         is_some.read(starting_from_index, buffer)?;
@@ -443,7 +469,7 @@ impl <T: FCSerialize + Default> FCSerialize for Option<T> {
             Some(inner) => {
                 true.write(buffer)?;
                 inner.write(buffer)?;
-            },
+            }
             None => {
                 false.write(buffer)?;
             }
@@ -465,8 +491,13 @@ impl FCSerialize for DesignBlock {
                 angle.read(starting_from_index, buffer)?;
                 let mut joints = <[RefJoint; 5]>::default();
                 joints.read(starting_from_index, buffer)?;
-                self.shape = DesignShape::GoalRect{center, size, angle, joints};
-            },
+                self.shape = DesignShape::GoalRect {
+                    center,
+                    size,
+                    angle,
+                    joints,
+                };
+            }
             1 | 2 => {
                 let mut center = Position::default();
                 center.read(starting_from_index, buffer)?;
@@ -482,8 +513,16 @@ impl FCSerialize for DesignBlock {
                 left_joint.read(starting_from_index, buffer)?;
                 let mut right_joint = RefJoint::default();
                 right_joint.read(starting_from_index, buffer)?;
-                self.shape = DesignShape::Rod{center, length, angle, left_end, right_end, left_joint, right_joint};
-            },
+                self.shape = DesignShape::Rod {
+                    center,
+                    length,
+                    angle,
+                    left_end,
+                    right_end,
+                    left_joint,
+                    right_joint,
+                };
+            }
             3 => {
                 let mut radius = f64::default();
                 radius.read(starting_from_index, buffer)?;
@@ -499,17 +538,24 @@ impl FCSerialize for DesignBlock {
                 optional_joints.read(starting_from_index, buffer)?;
                 if optional_joints.is_some() != (radius > 20.0) {
                     return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "Constraint violated: (inner.present == 1) == (radius > 20)",
-            ));
+                        ErrorKind::InvalidData,
+                        "Constraint violated: (inner.present == 1) == (radius > 20)",
+                    ));
                 }
-                self.shape = DesignShape::Wheel{radius, angle, spin, is_goal, core_joints, optional_joints};
-            },
+                self.shape = DesignShape::Wheel {
+                    radius,
+                    angle,
+                    spin,
+                    is_goal,
+                    core_joints,
+                    optional_joints,
+                };
+            }
             _ => {
                 return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "DesignBlock kind must be <= 3",
-            ));
+                    ErrorKind::InvalidData,
+                    "DesignBlock kind must be <= 3",
+                ));
             }
         }
         Ok(())
@@ -518,17 +564,32 @@ impl FCSerialize for DesignBlock {
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
         self.kind.write(buffer)?;
         match self.shape {
-            DesignShape::Invalid => {return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "DesignBlock kind was Invalid",
-            ));},
-            DesignShape::GoalRect{ref center, ref size, ref angle, ref joints} => {
+            DesignShape::Invalid => {
+                return Err(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    "DesignBlock kind was Invalid",
+                ));
+            }
+            DesignShape::GoalRect {
+                ref center,
+                ref size,
+                ref angle,
+                ref joints,
+            } => {
                 center.write(buffer)?;
                 size.write(buffer)?;
                 angle.write(buffer)?;
                 joints.write(buffer)?;
-            },
-            DesignShape::Rod{ref center, ref length, ref angle, ref left_end, ref right_end, ref left_joint, ref right_joint} => {
+            }
+            DesignShape::Rod {
+                ref center,
+                ref length,
+                ref angle,
+                ref left_end,
+                ref right_end,
+                ref left_joint,
+                ref right_joint,
+            } => {
                 center.write(buffer)?;
                 length.write(buffer)?;
                 angle.write(buffer)?;
@@ -537,7 +598,14 @@ impl FCSerialize for DesignBlock {
                 left_joint.write(buffer)?;
                 right_joint.write(buffer)?;
             }
-            DesignShape::Wheel{ref radius, ref angle, ref spin, ref is_goal, ref core_joints, ref optional_joints} => {
+            DesignShape::Wheel {
+                ref radius,
+                ref angle,
+                ref spin,
+                ref is_goal,
+                ref core_joints,
+                ref optional_joints,
+            } => {
                 radius.write(buffer)?;
                 angle.write(buffer)?;
                 spin.write(buffer)?;
