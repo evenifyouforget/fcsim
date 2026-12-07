@@ -60,8 +60,6 @@ def rust_agree(tmp_path, fcd: Path):
     c = run(["dump", fcd])
     assert c.returncode in (0, 1), (c.returncode, c.stderr)  # not a crash
     with open(fcd, "rb") as file:
-        print(file.read())
-    with open(fcd, "rb") as file:
         r = run_rust([], file)
     if c.returncode == 0:
         # Rust should also succeed, with same text output

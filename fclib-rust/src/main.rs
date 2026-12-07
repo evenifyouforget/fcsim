@@ -737,7 +737,7 @@ impl FCTextFormat for f64 {
     fn to_fc_text(&self) -> String {
         let as_bytes = self.to_le_bytes();
         let as_int = u64::from_le_bytes(as_bytes);
-        format!("{as_int:x}")
+        format!("{as_int:016x}")
     }
 }
 
@@ -848,7 +848,7 @@ fn print_design(design: FrozenDesign) -> std::io::Result<()> {
                 println!("rod {} {} {} {} {} {} {} {} {}", index, thickness, center.to_fc_text(), length.to_fc_text(), angle.to_fc_text(), left_end.to_fc_text(), right_end.to_fc_text(), left_joint.to_fc_text(), right_joint.to_fc_text());
             },
             DesignShape::Wheel { radius, angle, spin, is_goal, core_joints, optional_joints } => {
-                println!("goal_box {} {} {} {} {} {} {}", index, radius.to_fc_text(), angle.to_fc_text(), spin.to_fc_text(), is_goal, core_joints.to_fc_text(), optional_joints.to_fc_text());
+                println!("wheel {} {} {} {} {} {} {}", index, radius.to_fc_text(), angle.to_fc_text(), spin.to_fc_text(), (if *is_goal {1} else {0}), core_joints.to_fc_text(), optional_joints.to_fc_text());
             },
         }
     }
