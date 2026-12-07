@@ -633,6 +633,7 @@ struct FrozenDesign {
 
 impl FCSerialize for FrozenDesign {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        let start_of_file = *starting_from_index;
         let mut magic = <[u8; 4]>::default();
         magic.read(starting_from_index, buffer)?;
         if magic != [46, 43, 44, 53] {
@@ -655,7 +656,16 @@ impl FCSerialize for FrozenDesign {
         self.joints.read(starting_from_index, buffer)?;
         self.level_blocks.read(starting_from_index, buffer)?;
         self.design_blocks.read(starting_from_index, buffer)?;
-        // TODO CRC32 check
+        let start_of_checksum = *starting_from_index;
+        let mut checksum_in_file = u32::default();
+        checksum_in_file.read(starting_from_index, buffer)?;
+        let mut checksum_computed = crc32fast::hash(&buffer[start_of_file..start_of_checksum]);
+        if checksum_in_file != checksum_computed {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "Computed CRC32 does not match CRC32 at end of file",
+            ));
+        }
         // TODO joint checks
         Ok(())
     }
@@ -669,7 +679,8 @@ impl FCSerialize for FrozenDesign {
         self.joints.write(buffer)?;
         self.level_blocks.write(buffer)?;
         self.design_blocks.write(buffer)?;
-        // TODO write CRC32
+        let checksum = crc32fast::hash(&buffer[..]);
+        checksum.write(buffer)?;
         Ok(())
     }
 }
@@ -690,11 +701,18 @@ fn main() {
     if let Ok(fcd_raw_in) = read_stdin_until_eof() {
         let mut design = FrozenDesign::default();
         let mut starting_from_index = 0;
-        if design.read(&mut starting_from_index, &fcd_raw_in[..]).is_err() {
+        if let Err(err) = design.read(&mut starting_from_index, &fcd_raw_in[..]) {
+            eprintln!("Invalid file: {err}");
+            std::process::exit(exitcode::DATAERR);
+        }
+        // assert that we reached the end of the file
+        if starting_from_index != fcd_raw_in.len() {
+            eprintln!("Invalid file: there were excess bytes after the design data");
             std::process::exit(exitcode::DATAERR);
         }
         let mut fcd_raw_out = Vec::<u8>::default();
-        if design.write(&mut fcd_raw_out).is_err() {
+        if let Err(err) = design.write(&mut fcd_raw_out) {
+            eprintln!("Invalid file: {err}");
             std::process::exit(exitcode::SOFTWARE);
         }
         assert_eq!(&fcd_raw_out, &fcd_raw_in);
