@@ -673,36 +673,55 @@ impl FCSerialize for FrozenDesign {
             match block.shape {
                 DesignShape::Invalid => {
                     return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "DesignShape was Invalid",
-            ));
-                },
-                DesignShape::GoalRect { center, size, angle, joints } => {
+                        ErrorKind::InvalidData,
+                        "DesignShape was Invalid",
+                    ));
+                }
+                DesignShape::GoalRect {
+                    center,
+                    size,
+                    angle,
+                    joints,
+                } => {
                     for joint in joints {
                         if let Ok(index) = TryInto::<usize>::try_into(joint.index) {
-if index >= joints.len() {
-return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "JointRef index out of range",
-                ));
-                        }
-                        joint_used.get_mut(index).map(|value| {*value=true;});
-                        joint_owned.get_mut(index).map(|value| {*value+=true;});
+                            if index >= joints.len() {
+                                return Err(std::io::Error::new(
+                                    ErrorKind::InvalidData,
+                                    "JointRef index out of range",
+                                ));
+                            }
+                            joint_used.get_mut(index).map(|value| {
+                                *value = true;
+                            });
+                            joint_owned.get_mut(index).map(|value| {
+                                *value += true;
+                            });
                         } else {
                             return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "Failed to cast u32 to usize",
-                ));
+                                ErrorKind::InvalidData,
+                                "Failed to cast u32 to usize",
+                            ));
                         }
-                        
                     }
-                },
-                DesignShape::Rod { center, length, angle, left_end, right_end, left_joint, right_joint } => {
-
-                },
-                DesignShape::Wheel { radius, angle, spin, is_goal, core_joints, optional_joints } => {
-
-                },
+                }
+                DesignShape::Rod {
+                    center,
+                    length,
+                    angle,
+                    left_end,
+                    right_end,
+                    left_joint,
+                    right_joint,
+                } => {}
+                DesignShape::Wheel {
+                    radius,
+                    angle,
+                    spin,
+                    is_goal,
+                    core_joints,
+                    optional_joints,
+                } => {}
             }
         }
         Ok(())
@@ -810,7 +829,7 @@ impl FCTextFormat for RefJoint {
     }
 }
 
-impl <T: FCTextFormat, const N: usize> FCTextFormat for [T; N] {
+impl<T: FCTextFormat, const N: usize> FCTextFormat for [T; N] {
     fn to_fc_text(&self) -> String {
         if N == 0 {
             return "".to_string();
@@ -826,15 +845,18 @@ impl <T: FCTextFormat, const N: usize> FCTextFormat for [T; N] {
 
 impl FCTextFormat for WheelDirection {
     fn to_fc_text(&self) -> String {
-        format!("{}", match self {
-            WheelDirection::Neutral => 0,
-            WheelDirection::Clockwise => 1,
-            WheelDirection::Counterclockwise => 2,
-        })
+        format!(
+            "{}",
+            match self {
+                WheelDirection::Neutral => 0,
+                WheelDirection::Clockwise => 1,
+                WheelDirection::Counterclockwise => 2,
+            }
+        )
     }
 }
 
-impl <T: FCTextFormat> FCTextFormat for Option<T> {
+impl<T: FCTextFormat> FCTextFormat for Option<T> {
     fn to_fc_text(&self) -> String {
         match self {
             Some(value) => value.to_fc_text(),
@@ -860,13 +882,26 @@ fn print_design(design: FrozenDesign) -> std::io::Result<()> {
                     ErrorKind::InvalidData,
                     "LevelShape was Invalid",
                 ));
-            },
+            }
             LevelShape::Rect { size, angle } => {
-                println!("level_block {} {} {} {} {}", index, block.kind, block.center.to_fc_text(), size.to_fc_text(), angle.to_fc_text());
-            },
+                println!(
+                    "level_block {} {} {} {} {}",
+                    index,
+                    block.kind,
+                    block.center.to_fc_text(),
+                    size.to_fc_text(),
+                    angle.to_fc_text()
+                );
+            }
             LevelShape::Circle { radius } => {
-                println!("level_block {} {} {} {}", index, block.kind, block.center.to_fc_text(), radius.to_fc_text());
-            },
+                println!(
+                    "level_block {} {} {} {}",
+                    index,
+                    block.kind,
+                    block.center.to_fc_text(),
+                    radius.to_fc_text()
+                );
+            }
         }
     }
     println!("design_blocks {}", design.design_blocks.len());
@@ -877,17 +912,64 @@ fn print_design(design: FrozenDesign) -> std::io::Result<()> {
                     ErrorKind::InvalidData,
                     "DesignShape was Invalid",
                 ));
-            },
-            DesignShape::GoalRect { center, size, angle, joints } => {
-                println!("goal_box {} {} {} {} {}", index, center.to_fc_text(), size.to_fc_text(), angle.to_fc_text(), joints.to_fc_text());
-            },
-            DesignShape::Rod { center, length, angle, left_end, right_end, left_joint, right_joint } => {
-                let thickness = if block.kind == 1 {8} else {4};
-                println!("rod {} {} {} {} {} {} {} {} {}", index, thickness, center.to_fc_text(), length.to_fc_text(), angle.to_fc_text(), left_end.to_fc_text(), right_end.to_fc_text(), left_joint.to_fc_text(), right_joint.to_fc_text());
-            },
-            DesignShape::Wheel { radius, angle, spin, is_goal, core_joints, optional_joints } => {
-                println!("wheel {} {} {} {} {} {} {}", index, radius.to_fc_text(), angle.to_fc_text(), spin.to_fc_text(), (if *is_goal {1} else {0}), core_joints.to_fc_text(), optional_joints.to_fc_text());
-            },
+            }
+            DesignShape::GoalRect {
+                center,
+                size,
+                angle,
+                joints,
+            } => {
+                println!(
+                    "goal_box {} {} {} {} {}",
+                    index,
+                    center.to_fc_text(),
+                    size.to_fc_text(),
+                    angle.to_fc_text(),
+                    joints.to_fc_text()
+                );
+            }
+            DesignShape::Rod {
+                center,
+                length,
+                angle,
+                left_end,
+                right_end,
+                left_joint,
+                right_joint,
+            } => {
+                let thickness = if block.kind == 1 { 8 } else { 4 };
+                println!(
+                    "rod {} {} {} {} {} {} {} {} {}",
+                    index,
+                    thickness,
+                    center.to_fc_text(),
+                    length.to_fc_text(),
+                    angle.to_fc_text(),
+                    left_end.to_fc_text(),
+                    right_end.to_fc_text(),
+                    left_joint.to_fc_text(),
+                    right_joint.to_fc_text()
+                );
+            }
+            DesignShape::Wheel {
+                radius,
+                angle,
+                spin,
+                is_goal,
+                core_joints,
+                optional_joints,
+            } => {
+                println!(
+                    "wheel {} {} {} {} {} {} {}",
+                    index,
+                    radius.to_fc_text(),
+                    angle.to_fc_text(),
+                    spin.to_fc_text(),
+                    (if *is_goal { 1 } else { 0 }),
+                    core_joints.to_fc_text(),
+                    optional_joints.to_fc_text()
+                );
+            }
         }
     }
     Ok(())
