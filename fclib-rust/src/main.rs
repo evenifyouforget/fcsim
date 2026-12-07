@@ -319,15 +319,15 @@ struct DesignBlock {
 
 impl <T: FCSerialize, const N: usize> FCSerialize for [T; N] {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        for index in 0..N {
-            self[index].read(starting_from_index, buffer)?;
+        for element in self {
+            element.read(starting_from_index, buffer)?;
         }
         Ok(())
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        for index in 0..N {
-            self[index].write(buffer)?;
+        for element in self {
+            element.write(buffer)?;
         }
         Ok(())
     }
