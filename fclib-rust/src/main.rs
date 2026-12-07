@@ -1,5 +1,5 @@
-use std::io::{Read, ErrorKind};
 use std::error::Error;
+use std::io::{ErrorKind, Read};
 
 // serde won't give us the right data layout, so we'll define it ourselves
 trait FCSerialize {
@@ -11,9 +11,16 @@ trait FCSerialize {
 impl FCSerialize for f64 {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &Vec<u8>) -> std::io::Result<()> {
         if *starting_from_index + 8 >= buffer.len() {
-            return Err(std::io::Error::new(ErrorKind::UnexpectedEof, "Not enough bytes"))
+            return Err(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Not enough bytes",
+            ));
         }
-        *self = f64::from_le_bytes(buffer[*starting_from_index..*starting_from_index + 8].try_into().expect("Unable to convert slice to array"));
+        *self = f64::from_le_bytes(
+            buffer[*starting_from_index..*starting_from_index + 8]
+                .try_into()
+                .expect("Unable to convert slice to array"),
+        );
         Ok(())
     }
 
@@ -24,21 +31,21 @@ impl FCSerialize for f64 {
 
 struct Position {
     x: f64,
-    y: f64
+    y: f64,
 }
 
 struct RectSize {
     width: f64,
-    height: f64
+    height: f64,
 }
 
 struct Area {
     center: Position,
-    size: RectSize
+    size: RectSize,
 }
 
 struct Joint {
-    position: Position
+    position: Position,
 }
 
 struct RefJoint {
@@ -46,35 +53,56 @@ struct RefJoint {
 }
 
 enum LevelShape {
-    Rect{size: RectSize, angle: f64},
-    Circle{radius: f64}
+    Rect { size: RectSize, angle: f64 },
+    Circle { radius: f64 },
 }
 
 struct LevelBlock {
     center: Position,
-    shape: LevelShape
+    shape: LevelShape,
 }
 
 enum RodThickness {
     Water,
-    Wood
+    Wood,
 }
 
 enum WheelDirection {
     Neutral,
     Clockwise,
-    Counterclockwise
+    Counterclockwise,
 }
 
 enum DesignShape {
-    GoalRect{center: Position, size: RectSize, angle: f64, joints: [RefJoint; 5]},
-    Rod{thickness: RodThickness, center: Position, length: f64, angle: f64, left_end: Position, right_end: Position, from: RefJoint, to: RefJoint},
-    Wheel{radius: f64, angle: f64, spin: WheelDirection, is_goal: bool, core_joints: [RefJoint; 5], optional_joints: Option<[RefJoint; 4]>}
+    GoalRect {
+        center: Position,
+        size: RectSize,
+        angle: f64,
+        joints: [RefJoint; 5],
+    },
+    Rod {
+        thickness: RodThickness,
+        center: Position,
+        length: f64,
+        angle: f64,
+        left_end: Position,
+        right_end: Position,
+        from: RefJoint,
+        to: RefJoint,
+    },
+    Wheel {
+        radius: f64,
+        angle: f64,
+        spin: WheelDirection,
+        is_goal: bool,
+        core_joints: [RefJoint; 5],
+        optional_joints: Option<[RefJoint; 4]>,
+    },
 }
 
 // struct containing only an enum is redundant, but it matches the .fcd spec
 struct DesignBlock {
-    shape: DesignShape
+    shape: DesignShape,
 }
 
 /*
@@ -102,7 +130,8 @@ fn read_stdin_until_eof() -> std::io::Result<Vec<u8>> {
  * Asserts that re-serializing produces the same bytes
  */
 fn main() {
-    if let Ok(fcd_raw_in) = read_stdin_until_eof() {} else {
+    if let Ok(fcd_raw_in) = read_stdin_until_eof() {
+    } else {
         eprintln!("Unable to read stdin");
         std::process::exit(exitcode::NOINPUT);
     }
