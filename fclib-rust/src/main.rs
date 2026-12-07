@@ -237,7 +237,7 @@ impl FCSerialize for Joint {
     }
 }
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Default, Debug, PartialEq, Clone)]
 struct RefJoint {
     index: u32,
 }
@@ -669,8 +669,8 @@ impl FCSerialize for FrozenDesign {
         // joint checks
         let mut joint_used = vec![false; self.joints.len()];
         let mut joint_owned = vec![0; self.joints.len()];
-        for block in self.design_blocks {
-            match block.shape {
+        for block in &self.design_blocks {
+            match &block.shape {
                 DesignShape::Invalid => {
                     return Err(std::io::Error::new(
                         ErrorKind::InvalidData,
@@ -685,7 +685,7 @@ impl FCSerialize for FrozenDesign {
                 } => {
                     for joint in joints {
                         if let Ok(index) = TryInto::<usize>::try_into(joint.index) {
-                            if index >= joints.len() {
+                            if index >= self.joints.len() {
                                 return Err(std::io::Error::new(
                                     ErrorKind::InvalidData,
                                     "JointRef index out of range",
@@ -695,7 +695,7 @@ impl FCSerialize for FrozenDesign {
                                 *value = true;
                             });
                             joint_owned.get_mut(index).map(|value| {
-                                *value += true;
+                                *value += 1;
                             });
                         } else {
                             return Err(std::io::Error::new(
@@ -713,7 +713,27 @@ impl FCSerialize for FrozenDesign {
                     right_end,
                     left_joint,
                     right_joint,
-                } => {}
+                } => {
+                    let joints = [left_joint, right_joint];
+                    for joint in joints {
+                        if let Ok(index) = TryInto::<usize>::try_into(joint.index) {
+                            if index >= self.joints.len() {
+                                return Err(std::io::Error::new(
+                                    ErrorKind::InvalidData,
+                                    "JointRef index out of range",
+                                ));
+                            }
+                            joint_used.get_mut(index).map(|value| {
+                                *value = true;
+                            });
+                        } else {
+                            return Err(std::io::Error::new(
+                                ErrorKind::InvalidData,
+                                "Failed to cast u32 to usize",
+                            ));
+                        }
+                    }
+                }
                 DesignShape::Wheel {
                     radius,
                     angle,
@@ -721,7 +741,33 @@ impl FCSerialize for FrozenDesign {
                     is_goal,
                     core_joints,
                     optional_joints,
-                } => {}
+                } => {
+                    let mut joints = Vec::from(core_joints);
+                    if let Some(optional_joints_content) = optional_joints {
+                        joints.append(&mut Vec::from(optional_joints_content));
+                    }
+                    for joint in joints {
+                        if let Ok(index) = TryInto::<usize>::try_into(joint.index) {
+                            if index >= self.joints.len() {
+                                return Err(std::io::Error::new(
+                                    ErrorKind::InvalidData,
+                                    "JointRef index out of range",
+                                ));
+                            }
+                            joint_used.get_mut(index).map(|value| {
+                                *value = true;
+                            });
+                            joint_owned.get_mut(index).map(|value| {
+                                *value += 1;
+                            });
+                        } else {
+                            return Err(std::io::Error::new(
+                                ErrorKind::InvalidData,
+                                "Failed to cast u32 to usize",
+                            ));
+                        }
+                    }
+                }
             }
         }
         Ok(())
