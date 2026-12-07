@@ -659,7 +659,7 @@ impl FCSerialize for FrozenDesign {
         let start_of_checksum = *starting_from_index;
         let mut checksum_in_file = u32::default();
         checksum_in_file.read(starting_from_index, buffer)?;
-        let mut checksum_computed = crc32fast::hash(&buffer[start_of_file..start_of_checksum]);
+        let checksum_computed = crc32fast::hash(&buffer[start_of_file..start_of_checksum]);
         if checksum_in_file != checksum_computed {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,

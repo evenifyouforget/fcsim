@@ -23,7 +23,10 @@ TOOL = ROOT / "fcd_tool"
 TOOL_ASAN = ROOT / "fcd_tool_asan"
 REF = ROOT / "test" / "fcd_ref.py"
 XML_DESIGNS = sorted((ROOT / "test" / "designs").glob("*.xml"))
-
+# partial args for rust
+RUST_ARGS = ["cargo", "run"]
+RUST_DIR = ROOT / "fclib-rust"
+RUST_DATAERR = 65
 
 def run(args, binary=TOOL):
     return subprocess.run(
@@ -38,10 +41,36 @@ def run_ref(args):
         text=True,
     )
 
+def run_rust(args, stdin):
+    return subprocess.run(
+        RUST_ARGS + [str(a) for a in args],
+        stdin=stdin,
+        capture_output=True,
+        cwd=RUST_DIR
+    )
 
 def with_crc(body: bytes) -> bytes:
     return body + struct.pack("<I", zlib.crc32(body))
 
+def rust_agree(tmp_path, fcd: Path):
+    """
+    Both implementations consider the file valid and produce the same text output,
+    or both implementations consider the file invalid.
+    """
+    c = run(["dump", fcd])
+    assert c.returncode in (0, 1), (c.returncode, c.stderr)  # not a crash
+    with open(fcd, "rb") as file:
+        print(file.read())
+    with open(fcd, "rb") as file:
+        r = run_rust([], file)
+    if c.returncode == 0:
+        # Rust should also succeed, with same text output
+        assert r.returncode == 0, r.stderr
+        rust_output = r.stdout.decode('utf-8')
+        assert c.stdout == rust_output
+    if c.returncode == 1:
+        # Rust should also reject
+        assert r.returncode == RUST_DATAERR, r.stderr
 
 def agree_on_good_file(tmp_path, fcd: Path, expected_dump: str):
     """Both implementations read `fcd` to `expected_dump`, and both write the
@@ -144,11 +173,15 @@ def test_mutated_files_agree(tmp_path, xml_fcds, xml):
     data = xml_fcds[xml.stem][1].read_bytes()
     rng = random.Random(xml.stem)
     accepted = rejected = 0
-    for m in mutations(data, rng, 150):
+    for i, m in enumerate(mutations(data, rng, 150)):
         if agree_on_any_file(tmp_path, m):
             accepted += 1
         else:
             rejected += 1
+        fcd = tmp_path / f'{i}.fcd'
+        with open(fcd, 'wb') as file:
+            file.write(m)
+        rust_agree(tmp_path, fcd)
     assert rejected > 0
 
 
@@ -176,8 +209,12 @@ def test_known_bad_files_are_rejected(tmp_path, xml_fcds):
         "trailing byte": good + b"\0",
         "huge joint count": with_crc(body[:74] + b"\xff\xff\xff\xff" + body[78:]),
     }
-    for name, data in bad.items():
+    for i, (name, data) in enumerate(bad.items()):
         assert not agree_on_any_file(tmp_path, data), name
+        fcd = tmp_path / f'{i}.fcd'
+        with open(fcd, 'wb') as file:
+            file.write(data)
+        rust_agree(tmp_path, fcd)
 
 
 def test_writer_refuses_a_number_the_reader_would_reject(tmp_path):
