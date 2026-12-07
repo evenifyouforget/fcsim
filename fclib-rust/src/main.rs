@@ -673,6 +673,8 @@ impl FCSerialize for FrozenDesign {
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
         let magic: [u8; 4] = [0x46, 0x43, 0x44, 0x53];
         magic.write(buffer)?;
+        let version: u16 = 1;
+        version.write(buffer)?;
         self.level_id.write(buffer)?;
         self.build_area.write(buffer)?;
         self.goal_area.write(buffer)?;
