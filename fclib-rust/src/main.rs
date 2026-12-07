@@ -5,7 +5,7 @@ trait FCSerialize {
     // Self is unknown size so we can't return it directly
     // We could use a Box but that makes a heap allocation for every read
     // Instead we read into &mut self as the destination
-    // Which requires Self to be initializable prior to reading
+    // Which rPartialEquires Self to be initializable prior to reading
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()>;
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()>;
 }
@@ -24,7 +24,7 @@ impl FCSerialize for f64 {
                 .expect("Unable to convert slice to array"),
         );
         *starting_from_index += 8;
-        // a general serialization library would not assert this, but .fcd requires finite
+        // a general serialization library would not assert this, but .fcd rPartialEquires finite
         /*
         if not *self.is_finite() {
             return Err(std::io::Error::new(
@@ -139,7 +139,7 @@ impl FCSerialize for bool {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 struct Position {
     x: f64,
     y: f64,
@@ -159,7 +159,7 @@ impl FCSerialize for Position {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 struct RectSize {
     width: f64,
     height: f64,
@@ -179,7 +179,7 @@ impl FCSerialize for RectSize {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 struct Area {
     center: Position,
     size: RectSize,
@@ -199,7 +199,7 @@ impl FCSerialize for Area {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 struct Joint {
     position: Position,
 }
@@ -216,7 +216,7 @@ impl FCSerialize for Joint {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 struct RefJoint {
     index: u32,
 }
@@ -234,14 +234,14 @@ impl FCSerialize for RefJoint {
 }
 
 // Needs special handling because the enum tag is not located next to the contents
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 enum LevelShape {
     #[default] Invalid,
     Rect { size: RectSize, angle: f64 },
     Circle { radius: f64 },
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 struct LevelBlock {
     kind: u8,
     center: Position,
@@ -290,7 +290,7 @@ impl FCSerialize for LevelBlock {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 enum WheelDirection {
     #[default] Neutral,
     Clockwise,
@@ -324,7 +324,7 @@ impl FCSerialize for WheelDirection {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 enum DesignShape {
     #[default] Invalid,
     GoalRect {
@@ -352,7 +352,7 @@ enum DesignShape {
     },
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 struct DesignBlock {
     kind: u8,
     shape: DesignShape,
@@ -417,7 +417,7 @@ impl FCSerialize for DesignBlock {
                 is_goal.read(starting_from_index, buffer)?;
                 let mut core_joints = <[RefJoint; 5]>::default();
                 core_joints.read(starting_from_index, buffer)?;
-                let mut optional_joints = if radius > 20.0 {
+                let optional_joints = if radius > 20.0 {
                     let mut optional_joints_content = <[RefJoint; 4]>::default();
                     optional_joints_content.read(starting_from_index, buffer)?;
                     Some(optional_joints_content)
@@ -474,7 +474,7 @@ impl FCSerialize for DesignBlock {
 /*
  * A struct resembling the file format, not optimized for editing.
  */
-#[derive(Default, Debug)]
+#[derive(Default, Debug, PartialEq)]
 struct FrozenDesign {
     level_id: i32,
     build_area: Area,
