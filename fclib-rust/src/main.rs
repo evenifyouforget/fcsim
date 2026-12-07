@@ -23,7 +23,70 @@ impl FCSerialize for f64 {
         Ok(())
     }
 
-    fn write(&self, _buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        buffer.extend_from_slice(&self.to_le_bytes());
+        Ok(())
+    }
+}
+
+impl FCSerialize for i32 {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        if *starting_from_index + 4 >= buffer.len() {
+            return Err(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Not enough bytes",
+            ));
+        }
+        *self = i32::from_le_bytes(
+            buffer[*starting_from_index..*starting_from_index + 4]
+                .try_into()
+                .expect("Unable to convert slice to array"),
+        );
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        buffer.extend_from_slice(&self.to_le_bytes());
+        Ok(())
+    }
+}
+
+impl FCSerialize for u32 {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        if *starting_from_index + 4 >= buffer.len() {
+            return Err(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Not enough bytes",
+            ));
+        }
+        *self = u32::from_le_bytes(
+            buffer[*starting_from_index..*starting_from_index + 4]
+                .try_into()
+                .expect("Unable to convert slice to array"),
+        );
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        buffer.extend_from_slice(&self.to_le_bytes());
+        Ok(())
+    }
+}
+
+impl FCSerialize for u8 {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        if *starting_from_index + 1 >= buffer.len() {
+            return Err(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Not enough bytes",
+            ));
+        }
+        *self = buffer[0];
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        buffer.extend_from_slice(&self.to_le_bytes());
         Ok(())
     }
 }
@@ -31,6 +94,20 @@ impl FCSerialize for f64 {
 struct Position {
     x: f64,
     y: f64,
+}
+
+impl FCSerialize for Position {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        self.x.read(starting_from_index, buffer)?;
+        self.y.read(starting_from_index, buffer)?;
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        self.x.write(buffer)?;
+        self.y.write(buffer)?;
+        Ok(())
+    }
 }
 
 struct RectSize {
