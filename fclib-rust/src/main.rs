@@ -587,12 +587,21 @@ impl FCSerialize for FrozenDesign {
         self.joints.read(starting_from_index, buffer)?;
         self.level_blocks.read(starting_from_index, buffer)?;
         self.design_blocks.read(starting_from_index, buffer)?;
+        // TODO CRC32 check
+        // TODO joint checks
         Ok(())
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
         let magic: [u8; 4] = [46, 43, 44, 53];
         magic.write(buffer)?;
+        self.level_id.write(buffer)?;
+        self.build_area.write(buffer)?;
+        self.goal_area.write(buffer)?;
+        self.joints.write(buffer)?;
+        self.level_blocks.write(buffer)?;
+        self.design_blocks.write(buffer)?;
+        // TODO write CRC32
         Ok(())
     }
 }
@@ -610,7 +619,13 @@ fn read_stdin_until_eof() -> std::io::Result<Vec<u8>> {
  * Asserts that re-serializing produces the same bytes
  */
 fn main() {
-    if let Ok(_fcd_raw_in) = read_stdin_until_eof() {
+    if let Ok(fcd_raw_in) = read_stdin_until_eof() {
+        let mut design = FrozenDesign::default();
+        let mut starting_from_index = 0;
+        design.read(&mut starting_from_index, &fcd_raw_in[..]);
+        let mut fcd_raw_out = Vec::<u8>::default();
+        design.write(&mut fcd_raw_out);
+        assert_eq!(&fcd_raw_out, &fcd_raw_in);
     } else {
         eprintln!("Unable to read stdin");
         std::process::exit(exitcode::NOINPUT);
