@@ -690,9 +690,13 @@ fn main() {
     if let Ok(fcd_raw_in) = read_stdin_until_eof() {
         let mut design = FrozenDesign::default();
         let mut starting_from_index = 0;
-        design.read(&mut starting_from_index, &fcd_raw_in[..]);
+        if let Err(err) = design.read(&mut starting_from_index, &fcd_raw_in[..]) {
+            std::process::exit(exitcode::DATAERR);
+        }
         let mut fcd_raw_out = Vec::<u8>::default();
-        design.write(&mut fcd_raw_out);
+        if let Err(err) = design.write(&mut fcd_raw_out) {
+            std::process::exit(exitcode::SOFTWARE);
+        }
         assert_eq!(&fcd_raw_out, &fcd_raw_in);
     } else {
         eprintln!("Unable to read stdin");
