@@ -12,7 +12,7 @@ trait FCSerialize {
 
 impl FCSerialize for f64 {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        if *starting_from_index + 8 >= buffer.len() {
+        if *starting_from_index + 8 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
@@ -42,7 +42,7 @@ impl FCSerialize for f64 {
 
 impl FCSerialize for i32 {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        if *starting_from_index + 4 >= buffer.len() {
+        if *starting_from_index + 4 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
@@ -65,7 +65,7 @@ impl FCSerialize for i32 {
 
 impl FCSerialize for u32 {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        if *starting_from_index + 4 >= buffer.len() {
+        if *starting_from_index + 4 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
@@ -88,7 +88,7 @@ impl FCSerialize for u32 {
 
 impl FCSerialize for u16 {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        if *starting_from_index + 2 >= buffer.len() {
+        if *starting_from_index + 2 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
@@ -111,7 +111,7 @@ impl FCSerialize for u16 {
 
 impl FCSerialize for u8 {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        if *starting_from_index + 1 >= buffer.len() {
+        if *starting_from_index + 1 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
@@ -130,7 +130,7 @@ impl FCSerialize for u8 {
 
 impl FCSerialize for bool {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        if *starting_from_index + 1 >= buffer.len() {
+        if *starting_from_index + 1 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
@@ -637,7 +637,6 @@ impl FCSerialize for FrozenDesign {
         let mut magic = <[u8; 4]>::default();
         magic.read(starting_from_index, buffer)?;
         if magic != [0x46, 0x43, 0x44, 0x53] {
-            eprintln!("{} {} {} {}", magic[0], magic[1], magic[2], magic[3]);
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 "Magic bytes do not match FCDS exactly",
