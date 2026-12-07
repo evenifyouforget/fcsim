@@ -678,9 +678,9 @@ impl FCSerialize for FrozenDesign {
                     ));
                 }
                 DesignShape::GoalRect {
-                    center,
-                    size,
-                    angle,
+                    center: _,
+                    size: _,
+                    angle: _,
                     joints,
                 } => {
                     for joint in joints {
@@ -691,12 +691,8 @@ impl FCSerialize for FrozenDesign {
                                     "JointRef index out of range",
                                 ));
                             }
-                            joint_used.get_mut(index).map(|value| {
-                                *value = true;
-                            });
-                            joint_owned.get_mut(index).map(|value| {
-                                *value += 1;
-                            });
+                            if let Some(value) = joint_used.get_mut(index) { *value = true; }
+                            if let Some(value) = joint_owned.get_mut(index) { *value += 1; }
                         } else {
                             return Err(std::io::Error::new(
                                 ErrorKind::InvalidData,
@@ -706,11 +702,11 @@ impl FCSerialize for FrozenDesign {
                     }
                 }
                 DesignShape::Rod {
-                    center,
-                    length,
-                    angle,
-                    left_end,
-                    right_end,
+                    center: _,
+                    length: _,
+                    angle: _,
+                    left_end: _,
+                    right_end: _,
                     left_joint,
                     right_joint,
                 } => {
@@ -723,9 +719,7 @@ impl FCSerialize for FrozenDesign {
                                     "JointRef index out of range",
                                 ));
                             }
-                            joint_used.get_mut(index).map(|value| {
-                                *value = true;
-                            });
+                            if let Some(value) = joint_used.get_mut(index) { *value = true; }
                         } else {
                             return Err(std::io::Error::new(
                                 ErrorKind::InvalidData,
@@ -735,10 +729,10 @@ impl FCSerialize for FrozenDesign {
                     }
                 }
                 DesignShape::Wheel {
-                    radius,
-                    angle,
-                    spin,
-                    is_goal,
+                    radius: _,
+                    angle: _,
+                    spin: _,
+                    is_goal: _,
                     core_joints,
                     optional_joints,
                 } => {
@@ -754,12 +748,8 @@ impl FCSerialize for FrozenDesign {
                                     "JointRef index out of range",
                                 ));
                             }
-                            joint_used.get_mut(index).map(|value| {
-                                *value = true;
-                            });
-                            joint_owned.get_mut(index).map(|value| {
-                                *value += 1;
-                            });
+                            if let Some(value) = joint_used.get_mut(index) { *value = true; }
+                            if let Some(value) = joint_owned.get_mut(index) { *value += 1; }
                         } else {
                             return Err(std::io::Error::new(
                                 ErrorKind::InvalidData,
