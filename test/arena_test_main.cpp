@@ -17,6 +17,7 @@
 
 extern "C" {
 #include "../src/arena.h"
+#include "../src/design_file.h"
 #include "../src/graph.h"
 #include "../src/xml.h"
 }
@@ -1238,15 +1239,9 @@ static int edit_save_commutes(arena *a) {
 // it alone because both ends are on the same block.) The
 // check behind the save warning has to see that, and has to pass the same
 // design before the end is dragged there.
-static int unsavable_design_is_detected(arena *a) {
-  init(a);
-  reset_editor_view(a);
-  install_design(a, load_xml_design(JOINTED_XML, sizeof(JOINTED_XML) - 1));
-  int res = 0;
-  if (!design_round_trips(&a->design)) {
-    printf("the fixture should round trip\n");
-    res = 1;
-  }
+// Edits the arena's design into the #230 design described above and returns a
+// copy of it, or null if the editor didn't do what was expected.
+static design *draw_unsavable_design(arena *a) {
   // Draw a rod from the open to one corner of the jointed rectangle. The rod
   // is saved with its free end first, and when both ends find a joint on
   // loading the loader drops the second, so it is the free first end that
@@ -1267,7 +1262,7 @@ static int unsavable_design_is_detected(arena *a) {
     rod = rod->next;
   if (rod->shape.type != SHAPE_ROD || rod->shape.rod.to != corner) {
     printf("expected a new rod ending at the corner\n");
-    return 1;
+    return nullptr;
   }
   joint *free_end = rod->shape.rod.from;
   // drag the free end to 8 units from the opposite corner, another joint of
@@ -1276,8 +1271,21 @@ static int unsavable_design_is_detected(arena *a) {
   to_pixel(a, other_corner->x + 8, other_corner->y, &to_x, &to_y);
   drag_with_tool(a, KEY_M, from_x, from_y, to_x, to_y);
   frame(a);
+  return clean_copy_design(&a->design);
+}
 
-  design *edited = clean_copy_design(&a->design);
+static int unsavable_design_is_detected(arena *a) {
+  init(a);
+  reset_editor_view(a);
+  install_design(a, load_xml_design(JOINTED_XML, sizeof(JOINTED_XML) - 1));
+  int res = 0;
+  if (!design_round_trips(&a->design)) {
+    printf("the fixture should round trip\n");
+    res = 1;
+  }
+  design *edited = draw_unsavable_design(a);
+  if (!edited)
+    return 1;
   design *reloaded = save_and_load(edited);
   if (!loader_would_snap(edited) ||
       diff_designs(edited, reloaded, nullptr) == 0) {
@@ -1289,6 +1297,161 @@ static int unsavable_design_is_detected(arena *a) {
     res = 1;
   }
   free_design(reloaded);
+  free_design(edited);
+  return res;
+}
+
+// ---- the binary design file (#179) ----
+//
+// The online format can't hold every design (the loader snaps and drops
+// things), so the tests above skip the designs where that happens. The local
+// file refers to joints by index, so it has to hold every design the editor
+// can make: the tests below skip nothing.
+
+// design -> file -> design. Returns null and says why if the file can't be
+// written or read, or if writing the result gives different bytes.
+static design *file_round_trip(design *d, const char *what) {
+  char err[FCD_ERR_MAX];
+  size_t len = 0, len2 = 0;
+  uint8_t *bytes = design_to_fcd(d, &len, err);
+  if (!bytes) {
+    printf("%s: can't write the file: %s\n", what, err);
+    return nullptr;
+  }
+  design *back = design_from_fcd(bytes, len, err);
+  if (!back) {
+    printf("%s: can't read the file back: %s\n", what, err);
+  } else {
+    uint8_t *again = design_to_fcd(back, &len2, err);
+    if (!again || len != len2 || memcmp(bytes, again, len) != 0) {
+      printf("%s: writing the loaded design gave different bytes\n", what);
+      free_design(back);
+      back = nullptr;
+    }
+    free(again);
+  }
+  free(bytes);
+  return back;
+}
+
+// design -> file -> design changes nothing, after every edit, including the
+// designs the online format can't hold
+static int edit_file_is_fixed(arena *a) {
+  init(a);
+  int res = 0;
+  int online_unsavable_seen = 0;
+  int designs = 0;
+  for (const edit_base &base : EDIT_BASES) {
+    for (int seed = 1; seed <= env_int("EDIT_SEEDS", 12) && !res; seed++) {
+      reset_editor_view(a);
+      install_design(a, load_edit_base(base));
+      edit_rng rng = {(uint64_t)seed * 7919};
+      for (int step = 1; step <= env_int("EDIT_STEPS", 6) && !res; step++) {
+        apply_edit(a, rng);
+        design *edited = clean_copy_design(&a->design);
+        if (!design_round_trips(edited))
+          online_unsavable_seen++;
+        designs++;
+        design *back = file_round_trip(edited, base.name);
+        if (!back)
+          res = 1;
+        else
+          res |= same_design(edited, back, base.name, seed, step);
+        if (back)
+          free_design(back);
+        free_design(edited);
+      }
+    }
+  }
+  if (getenv("EDIT_TRACE"))
+    printf("%d designs, %d the online format can't hold\n", designs,
+           online_unsavable_seen);
+  // The random edits rarely make a design the online format can't hold (none
+  // in the default search); unsavable_design_fits_in_file covers one that is.
+  return res;
+}
+
+// as run_chain, but saving and loading goes through the file, and no design is
+// skipped. Null means the file could not hold a design.
+static design *run_file_chain(arena *a, const edit_base &base, int seed,
+                              int edits, int save_load_at,
+                              std::vector<design *> *snapshots = nullptr) {
+  reset_editor_view(a);
+  install_design(a, load_edit_base(base));
+  edit_rng rng = {(uint64_t)seed * 104729};
+  for (int step = 0; step <= edits; step++) {
+    if (step == save_load_at) {
+      design *before = clean_copy_design(&a->design);
+      design *back = file_round_trip(before, base.name);
+      free_design(before);
+      if (!back)
+        return nullptr;
+      install_design(a, back);
+    }
+    if (step < edits) {
+      apply_edit(a, rng);
+      if (snapshots)
+        snapshots->push_back(clean_copy_design(&a->design));
+    }
+  }
+  return clean_copy_design(&a->design);
+}
+
+// the end result of editing doesn't depend on where, or whether, the design
+// went through a file
+static int edit_file_commutes(arena *a) {
+  init(a);
+  int res = 0;
+  const int EDITS = env_int("EDIT_STEPS", 4);
+  for (const edit_base &base : EDIT_BASES) {
+    for (int seed = 1; seed <= env_int("EDIT_SEEDS", 8) && !res; seed++) {
+      std::vector<design *> plain_snapshots;
+      design *plain =
+          run_file_chain(a, base, seed, EDITS, -1, &plain_snapshots);
+      for (int at = 0; at <= EDITS && !res; at++) {
+        std::vector<design *> snapshots;
+        design *with = run_file_chain(a, base, seed, EDITS, at, &snapshots);
+        if (!plain || !with) {
+          printf("%s (seed %d, at %d): the file could not hold a design\n",
+                 base.name, seed, at);
+          res = 1;
+        } else {
+          if (designs_differ_quietly(plain, with))
+            report_first_difference(plain_snapshots, snapshots, at);
+          res |= same_design(plain, with, base.name, seed, at);
+        }
+        free_designs(snapshots);
+        if (with)
+          free_design(with);
+      }
+      free_designs(plain_snapshots);
+      if (plain)
+        free_design(plain);
+    }
+  }
+  return res;
+}
+
+// the design of #230, which the online format can't hold, is held by the file
+static int unsavable_design_fits_in_file(arena *a) {
+  init(a);
+  reset_editor_view(a);
+  install_design(a, load_xml_design(JOINTED_XML, sizeof(JOINTED_XML) - 1));
+  design *edited = draw_unsavable_design(a);
+  if (!edited)
+    return 1;
+  int res = 0;
+  if (!loader_would_snap(edited) || design_round_trips(edited)) {
+    printf("the design should be one the online format can't hold\n");
+    res = 1;
+  }
+  design *back = file_round_trip(edited, "unsavable design");
+  if (!back)
+    res = 1;
+  else {
+    res |= same_design(edited, back, "unsavable design", 0, 0);
+    free_design(back);
+  }
   free_design(edited);
   return res;
 }
@@ -1317,6 +1480,9 @@ static const scenario SCENARIOS[] = {
     {"edit_save_is_fixed", edit_save_is_fixed},
     {"edit_save_commutes", edit_save_commutes},
     {"unsavable_design_is_detected", unsavable_design_is_detected},
+    {"edit_file_is_fixed", edit_file_is_fixed},
+    {"edit_file_commutes", edit_file_commutes},
+    {"unsavable_design_fits_in_file", unsavable_design_fits_in_file},
 };
 
 int main(int argc, char **argv) {
