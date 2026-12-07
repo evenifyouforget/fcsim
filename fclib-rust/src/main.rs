@@ -667,6 +667,9 @@ impl FCSerialize for FrozenDesign {
             ));
         }
         // joint checks
+        // repeating the same check code 3 times is ugly,
+        // but they all need to borrow joint_used and joint_owned mutably,
+        // so I didn't see a better way.
         let mut joint_used = vec![false; self.joints.len()];
         let mut joint_owned = vec![0; self.joints.len()];
         for block in &self.design_blocks {
@@ -911,6 +914,7 @@ impl<T: FCTextFormat> FCTextFormat for Option<T> {
     }
 }
 
+// would be nice if FrozenDesign was also FCTextFormat and we only println! once
 fn print_design(design: FrozenDesign) -> std::io::Result<()> {
     println!("fcd 1");
     println!("level_id {}", design.level_id);
