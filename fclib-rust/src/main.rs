@@ -1,5 +1,26 @@
-use std::io::Read;
+use std::io::{Read, ErrorKind};
 use std::error::Error;
+
+// serde won't give us the right data layout, so we'll define it ourselves
+trait FCSerialize {
+    // destination is &mut self . This avoids heap allocations for small fixed-size objects
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &Vec<u8>) -> std::io::Result<()>;
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()>;
+}
+
+impl FCSerialize for f64 {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &Vec<u8>) -> std::io::Result<()> {
+        if *starting_from_index + 8 >= buffer.len() {
+            return Err(std::io::Error::new(ErrorKind::UnexpectedEof, "Not enough bytes"))
+        }
+        *self = f64::from_le_bytes(buffer[*starting_from_index..*starting_from_index + 8].try_into().expect("Unable to convert slice to array"));
+        Ok(())
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        Ok(())
+    }
+}
 
 struct Position {
     x: f64,
