@@ -3,12 +3,12 @@ use std::io::{ErrorKind, Read};
 // serde won't give us the right data layout, so we'll define it ourselves
 trait FCSerialize {
     // destination is &mut self . This avoids heap allocations for small fixed-size objects
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &Vec<u8>) -> std::io::Result<()>;
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()>;
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()>;
 }
 
 impl FCSerialize for f64 {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &Vec<u8>) -> std::io::Result<()> {
+    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
         if *starting_from_index + 8 >= buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
