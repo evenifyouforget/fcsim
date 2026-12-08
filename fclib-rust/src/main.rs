@@ -5,7 +5,7 @@ trait FCSerialize {
     // Self is unknown size so we can't return it directly
     // We could use a Box but that makes a heap allocation for every read
     // Instead we read into &mut self as the destination
-    // Which rPartialEquires Self to be initializable prior to reading
+    // Which requires Self to be initializable prior to reading
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()>;
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()>;
 }
