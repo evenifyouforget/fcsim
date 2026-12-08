@@ -16,3 +16,7 @@ jobs:
       # This runs all hooks against all files.
       # It will fail if any hook makes a change or finds an error.
       run: prek run --all-files --show-diff-on-failure
+    - name: Run cargo fmt --check
+      run: (cd fclib-rust && cargo fmt --check)
+    - name: Run cargo clippy -D warnings
+      run: (cd fclib-rust && CARGO_BUILD_WARNINGS=deny cargo clippy)

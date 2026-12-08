@@ -1,0 +1,8 @@
+[package]
+name = "fclib-rust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+exitcode = "1.1.2"
+crc32fast = "1.5.6"
