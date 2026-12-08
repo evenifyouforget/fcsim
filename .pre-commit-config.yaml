@@ -31,4 +31,3 @@ repos:
     hooks:
       - id: clang-format
         types_or: [c, "c++", cuda, java, objective-c, "objective-c++", proto]
-
