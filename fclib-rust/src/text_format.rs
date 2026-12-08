@@ -1,6 +1,7 @@
 use crate::types::{Area, Position, RectSize, RefJoint, WheelDirection};
 
 pub trait FCTextFormat {
+    // TODO change to use Write
     fn to_fc_text(&self) -> String;
 }
 

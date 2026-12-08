@@ -56,6 +56,7 @@ fn main() {
 }
 
 // would be nice if FrozenDesign was also FCTextFormat and we only println! once
+// TODO move to text_format.rs
 fn print_design(design: FrozenDesign) -> std::io::Result<()> {
     println!("fcd 1");
     println!("level_id {}", design.level_id);
