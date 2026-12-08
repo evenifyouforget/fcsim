@@ -6,11 +6,8 @@ use crate::types::{
 };
 
 // serde won't give us the right data layout, so we'll define it ourselves
-pub trait FCSerialize {
-    // Self is unknown size so we can't return it directly
-    // We could use a Box but that makes a heap allocation for every read
-    // Instead we read into &mut self as the destination
-    // Which requires Self to be initializable prior to reading
+pub trait FCSerialize: Sized {
+    // TODO switch from calling read on self to returning Self
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()>;
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()>;
 }
@@ -141,20 +138,15 @@ impl FCSerialize for bool {
                 "Not enough bytes",
             ));
         }
-        match buffer[*starting_from_index] {
-            0 => {
-                *self = false;
-            }
-            1 => {
-                *self = true;
-            }
-            _ => {
+        *self = match bool::try_from(buffer[*starting_from_index]) {
+            Ok(value) => value,
+            Err(error) => {
                 return Err(std::io::Error::new(
                     ErrorKind::InvalidData,
-                    "bool must be 0 or 1",
+                    format!("bool must be 0 or 1 ({error})"),
                 ));
             }
-        }
+        };
         *starting_from_index += 1;
         Ok(())
     }
@@ -261,21 +253,18 @@ impl FCSerialize for LevelBlock {
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
         self.kind.write(buffer)?;
         self.center.write(buffer)?;
-        match self.shape {
+        match &self.shape {
             LevelShape::Invalid => {
                 return Err(std::io::Error::new(
                     ErrorKind::InvalidData,
                     "LevelBlock kind was Invalid",
                 ));
             }
-            LevelShape::Rect {
-                ref size,
-                ref angle,
-            } => {
+            LevelShape::Rect { size, angle } => {
                 size.write(buffer)?;
                 angle.write(buffer)?;
             }
-            LevelShape::Circle { ref radius } => {
+            LevelShape::Circle { radius } => {
                 radius.write(buffer)?;
             }
         }
@@ -470,7 +459,7 @@ impl FCSerialize for DesignBlock {
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
         self.kind.write(buffer)?;
-        match self.shape {
+        match &self.shape {
             DesignShape::Invalid => {
                 return Err(std::io::Error::new(
                     ErrorKind::InvalidData,
@@ -478,10 +467,10 @@ impl FCSerialize for DesignBlock {
                 ));
             }
             DesignShape::GoalRect {
-                ref center,
-                ref size,
-                ref angle,
-                ref joints,
+                center,
+                size,
+                angle,
+                joints,
             } => {
                 center.write(buffer)?;
                 size.write(buffer)?;
@@ -489,13 +478,13 @@ impl FCSerialize for DesignBlock {
                 joints.write(buffer)?;
             }
             DesignShape::Rod {
-                ref center,
-                ref length,
-                ref angle,
-                ref left_end,
-                ref right_end,
-                ref left_joint,
-                ref right_joint,
+                center,
+                length,
+                angle,
+                left_end,
+                right_end,
+                left_joint,
+                right_joint,
             } => {
                 center.write(buffer)?;
                 length.write(buffer)?;
@@ -506,12 +495,12 @@ impl FCSerialize for DesignBlock {
                 right_joint.write(buffer)?;
             }
             DesignShape::Wheel {
-                ref radius,
-                ref angle,
-                ref spin,
-                ref is_goal,
-                ref core_joints,
-                ref optional_joints,
+                radius,
+                angle,
+                spin,
+                is_goal,
+                core_joints,
+                optional_joints,
             } => {
                 radius.write(buffer)?;
                 angle.write(buffer)?;
