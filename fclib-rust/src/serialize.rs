@@ -573,10 +573,10 @@ impl FCSerialize for FrozenDesign {
                 }
                 Ok(index)
             } else {
-                return Err(std::io::Error::new(
+                Err(std::io::Error::new(
                     ErrorKind::InvalidData,
                     "Failed to cast u32 to usize",
-                ));
+                ))
             }
         };
 
