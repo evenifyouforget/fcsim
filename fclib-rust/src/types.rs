@@ -27,6 +27,7 @@ pub struct RefJoint {
 }
 
 // Needs special handling because the enum tag is not located next to the contents
+// TODO get rid of Default and Invalid (saves a lot of code for handling Invalid)
 #[derive(Default, Debug, PartialEq)]
 pub enum LevelShape {
     #[default]

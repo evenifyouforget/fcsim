@@ -44,6 +44,9 @@ impl FCSerialize for f64 {
 
 impl FCSerialize for i32 {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        // TODO make this section a macro
+        // it is nearly identical for all the primitive types, and we only need all this code
+        // because from_le_bytes is not a trait
         if *starting_from_index + 4 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
@@ -159,12 +162,14 @@ impl FCSerialize for bool {
 
 impl FCSerialize for Position {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+        // TODO can we make this a macro?
         self.x.read(starting_from_index, buffer)?;
         self.y.read(starting_from_index, buffer)?;
         Ok(())
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        // TODO can we make this a macro?
         self.x.write(buffer)?;
         self.y.write(buffer)?;
         Ok(())
@@ -241,6 +246,7 @@ impl FCSerialize for LevelBlock {
                 self.shape = LevelShape::Circle { radius };
             }
             _ => {
+                // TODO use thiserror to save 1 line of code
                 return Err(std::io::Error::new(
                     ErrorKind::InvalidData,
                     "LevelBlock kind must be <= 3",
@@ -555,6 +561,25 @@ impl FCSerialize for FrozenDesign {
         // so I didn't see a better way.
         let mut joint_used = vec![false; self.joints.len()];
         let mut joint_owned = vec![0; self.joints.len()];
+
+        let joints_len = self.joints.len();
+        let joint_to_index = move |joint: &RefJoint| {
+            if let Ok(index) = usize::try_from(joint.index) {
+                if index >= joints_len {
+                    return Err(std::io::Error::new(
+                        ErrorKind::InvalidData,
+                        "JointRef index out of range",
+                    ));
+                }
+                Ok(index)
+            } else {
+                return Err(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    "Failed to cast u32 to usize",
+                ));
+            }
+        };
+
         for block in &self.design_blocks {
             match &block.shape {
                 DesignShape::Invalid => {
@@ -563,99 +588,41 @@ impl FCSerialize for FrozenDesign {
                         "DesignShape was Invalid",
                     ));
                 }
-                DesignShape::GoalRect {
-                    center: _,
-                    size: _,
-                    angle: _,
-                    joints,
-                } => {
+                DesignShape::GoalRect { joints, .. } => {
                     for joint in joints {
-                        if let Ok(index) = TryInto::<usize>::try_into(joint.index) {
-                            if index >= self.joints.len() {
-                                return Err(std::io::Error::new(
-                                    ErrorKind::InvalidData,
-                                    "JointRef index out of range",
-                                ));
-                            }
-                            if let Some(value) = joint_used.get_mut(index) {
-                                *value = true;
-                            }
-                            if let Some(value) = joint_owned.get_mut(index) {
-                                *value += 1;
-                            }
-                        } else {
-                            return Err(std::io::Error::new(
-                                ErrorKind::InvalidData,
-                                "Failed to cast u32 to usize",
-                            ));
-                        }
+                        let index = joint_to_index(joint)?;
+                        joint_used[index] = true;
+                        joint_owned[index] += 1;
                     }
                 }
                 DesignShape::Rod {
-                    center: _,
-                    length: _,
-                    angle: _,
-                    left_end: _,
-                    right_end: _,
                     left_joint,
                     right_joint,
+                    ..
                 } => {
-                    let joints = [left_joint, right_joint];
-                    for joint in joints {
-                        if let Ok(index) = TryInto::<usize>::try_into(joint.index) {
-                            if index >= self.joints.len() {
-                                return Err(std::io::Error::new(
-                                    ErrorKind::InvalidData,
-                                    "JointRef index out of range",
-                                ));
-                            }
-                            if let Some(value) = joint_used.get_mut(index) {
-                                *value = true;
-                            }
-                        } else {
-                            return Err(std::io::Error::new(
-                                ErrorKind::InvalidData,
-                                "Failed to cast u32 to usize",
-                            ));
-                        }
+                    for joint in [left_joint, right_joint] {
+                        let index = joint_to_index(joint)?;
+                        joint_used[index] = true;
                     }
                 }
                 DesignShape::Wheel {
-                    radius: _,
-                    angle: _,
-                    spin: _,
-                    is_goal: _,
                     core_joints,
                     optional_joints,
+                    ..
                 } => {
-                    let mut joints = Vec::from(core_joints);
-                    if let Some(optional_joints_content) = optional_joints {
-                        joints.append(&mut Vec::from(optional_joints_content));
-                    }
-                    for joint in joints {
-                        if let Ok(index) = TryInto::<usize>::try_into(joint.index) {
-                            if index >= self.joints.len() {
-                                return Err(std::io::Error::new(
-                                    ErrorKind::InvalidData,
-                                    "JointRef index out of range",
-                                ));
-                            }
-                            if let Some(value) = joint_used.get_mut(index) {
-                                *value = true;
-                            }
-                            if let Some(value) = joint_owned.get_mut(index) {
-                                *value += 1;
-                            }
-                        } else {
-                            return Err(std::io::Error::new(
-                                ErrorKind::InvalidData,
-                                "Failed to cast u32 to usize",
-                            ));
-                        }
+                    for joint in core_joints
+                        .iter()
+                        .chain(optional_joints.iter().flat_map(|arr| arr.iter()))
+                    {
+                        let index = joint_to_index(joint)?;
+                        joint_used[index] = true;
+                        joint_owned[index] += 1;
                     }
                 }
             }
         }
+        // TODO check joints constraint
+        // and yet pytest already passes without this. :(
         Ok(())
     }
 
