@@ -28,6 +28,7 @@ RUST_ARGS = ["cargo", "run"]
 RUST_DIR = ROOT / "fclib-rust"
 RUST_DATAERR = 65
 
+
 def run(args, binary=TOOL):
     return subprocess.run(
         [str(binary)] + [str(a) for a in args], capture_output=True, text=True
@@ -41,16 +42,19 @@ def run_ref(args):
         text=True,
     )
 
+
 def run_rust(args, stdin):
     return subprocess.run(
         RUST_ARGS + [str(a) for a in args],
         stdin=stdin,
         capture_output=True,
-        cwd=RUST_DIR
+        cwd=RUST_DIR,
     )
+
 
 def with_crc(body: bytes) -> bytes:
     return body + struct.pack("<I", zlib.crc32(body))
+
 
 def rust_agree(tmp_path, fcd: Path):
     """
@@ -64,11 +68,12 @@ def rust_agree(tmp_path, fcd: Path):
     if c.returncode == 0:
         # Rust should also succeed, with same text output
         assert r.returncode == 0, r.stderr
-        rust_output = r.stdout.decode('utf-8')
+        rust_output = r.stdout.decode("utf-8")
         assert c.stdout == rust_output
     if c.returncode == 1:
         # Rust should also reject
         assert r.returncode == RUST_DATAERR, r.stderr
+
 
 def agree_on_good_file(tmp_path, fcd: Path, expected_dump: str):
     """Both implementations read `fcd` to `expected_dump`, and both write the
@@ -176,8 +181,8 @@ def test_mutated_files_agree(tmp_path, xml_fcds, xml):
             accepted += 1
         else:
             rejected += 1
-        fcd = tmp_path / f'{i}.fcd'
-        with open(fcd, 'wb') as file:
+        fcd = tmp_path / f"{i}.fcd"
+        with open(fcd, "wb") as file:
             file.write(m)
         rust_agree(tmp_path, fcd)
     assert rejected > 0
@@ -209,8 +214,8 @@ def test_known_bad_files_are_rejected(tmp_path, xml_fcds):
     }
     for i, (name, data) in enumerate(bad.items()):
         assert not agree_on_any_file(tmp_path, data), name
-        fcd = tmp_path / f'{i}.fcd'
-        with open(fcd, 'wb') as file:
+        fcd = tmp_path / f"{i}.fcd"
+        with open(fcd, "wb") as file:
             file.write(data)
         rust_agree(tmp_path, fcd)
 
