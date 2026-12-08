@@ -4,7 +4,11 @@ mod types;
 
 use std::io::{ErrorKind, Read};
 
-use crate::{serialize::FCSerialize, text_format::FCTextFormat, types::{DesignShape, FrozenDesign, LevelShape}};
+use crate::{
+    serialize::FCSerialize,
+    text_format::FCTextFormat,
+    types::{DesignShape, FrozenDesign, LevelShape},
+};
 
 fn read_stdin_until_eof() -> std::io::Result<Vec<u8>> {
     let mut buf = Vec::new();

@@ -1,7 +1,9 @@
 use std::io::ErrorKind;
 
-use crate::types::{Area, DesignBlock, DesignShape, FrozenDesign, Joint, LevelBlock, LevelShape, Position, RectSize, RefJoint, WheelDirection};
-
+use crate::types::{
+    Area, DesignBlock, DesignShape, FrozenDesign, Joint, LevelBlock, LevelShape, Position,
+    RectSize, RefJoint, WheelDirection,
+};
 
 // serde won't give us the right data layout, so we'll define it ourselves
 pub trait FCSerialize {
@@ -163,7 +165,6 @@ impl FCSerialize for bool {
     }
 }
 
-
 impl FCSerialize for Position {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
         self.x.read(starting_from_index, buffer)?;
@@ -177,7 +178,6 @@ impl FCSerialize for Position {
         Ok(())
     }
 }
-
 
 impl FCSerialize for RectSize {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
@@ -193,7 +193,6 @@ impl FCSerialize for RectSize {
     }
 }
 
-
 impl FCSerialize for Area {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
         self.center.read(starting_from_index, buffer)?;
@@ -207,7 +206,6 @@ impl FCSerialize for Area {
         Ok(())
     }
 }
-
 
 impl FCSerialize for Joint {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
@@ -232,7 +230,6 @@ impl FCSerialize for RefJoint {
         Ok(())
     }
 }
-
 
 impl FCSerialize for LevelBlock {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
@@ -286,7 +283,6 @@ impl FCSerialize for LevelBlock {
     }
 }
 
-
 impl FCSerialize for WheelDirection {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
         let mut spin = u8::default();
@@ -315,7 +311,6 @@ impl FCSerialize for WheelDirection {
         Ok(())
     }
 }
-
 
 impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
@@ -529,7 +524,6 @@ impl FCSerialize for DesignBlock {
         Ok(())
     }
 }
-
 
 impl FCSerialize for FrozenDesign {
     fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
