@@ -19,4 +19,4 @@ jobs:
     - name: Run cargo fmt --check
       run: (cd fclib-rust && cargo fmt --check)
     - name: Run cargo clippy -D warnings
-      run: (cd fclib-rust && cargo clippy -D warnings)
+      run: (cd fclib-rust && CARGO_BUILD_WARNINGS=deny cargo clippy)
