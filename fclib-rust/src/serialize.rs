@@ -304,6 +304,8 @@ impl FCSerialize for WheelDirection {
 
 impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        // std version: https://doc.rust-lang.org/std/array/fn.try_from_fn.html
+        // not equivalent - try_array_init exits early. fine either way in this use case
         array_init::try_array_init(|_| T::read(starting_from_index, buffer))
     }
 
