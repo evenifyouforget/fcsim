@@ -7,20 +7,19 @@ use crate::types::{
 
 // serde won't give us the right data layout, so we'll define it ourselves
 pub trait FCSerialize: Sized {
-    // TODO switch from calling read on self to returning Self
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()>;
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self>;
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()>;
 }
 
 impl FCSerialize for f64 {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         if *starting_from_index + 8 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
             ));
         }
-        *self = f64::from_le_bytes(
+        let result = f64::from_le_bytes(
             buffer[*starting_from_index..*starting_from_index + 8]
                 .try_into()
                 .expect("Unable to convert slice to array"),
@@ -33,7 +32,7 @@ impl FCSerialize for f64 {
                 "f64 must be finite",
             ));
         }
-        Ok(())
+        Ok(result)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -43,7 +42,7 @@ impl FCSerialize for f64 {
 }
 
 impl FCSerialize for i32 {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         // TODO make this section a macro
         // it is nearly identical for all the primitive types, and we only need all this code
         // because from_le_bytes is not a trait
@@ -53,13 +52,13 @@ impl FCSerialize for i32 {
                 "Not enough bytes",
             ));
         }
-        *self = i32::from_le_bytes(
+        let result = i32::from_le_bytes(
             buffer[*starting_from_index..*starting_from_index + 4]
                 .try_into()
                 .expect("Unable to convert slice to array"),
         );
         *starting_from_index += 4;
-        Ok(())
+        Ok(result)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -69,20 +68,20 @@ impl FCSerialize for i32 {
 }
 
 impl FCSerialize for u32 {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         if *starting_from_index + 4 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
             ));
         }
-        *self = u32::from_le_bytes(
+        let result = u32::from_le_bytes(
             buffer[*starting_from_index..*starting_from_index + 4]
                 .try_into()
                 .expect("Unable to convert slice to array"),
         );
         *starting_from_index += 4;
-        Ok(())
+        Ok(result)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -92,20 +91,20 @@ impl FCSerialize for u32 {
 }
 
 impl FCSerialize for u16 {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         if *starting_from_index + 2 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
             ));
         }
-        *self = u16::from_le_bytes(
+        let result = u16::from_le_bytes(
             buffer[*starting_from_index..*starting_from_index + 2]
                 .try_into()
                 .expect("Unable to convert slice to array"),
         );
         *starting_from_index += 2;
-        Ok(())
+        Ok(result)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -115,16 +114,16 @@ impl FCSerialize for u16 {
 }
 
 impl FCSerialize for u8 {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         if *starting_from_index + 1 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
             ));
         }
-        *self = buffer[*starting_from_index];
+        let result = buffer[*starting_from_index];
         *starting_from_index += 1;
-        Ok(())
+        Ok(result)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -134,14 +133,14 @@ impl FCSerialize for u8 {
 }
 
 impl FCSerialize for bool {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         if *starting_from_index + 1 > buffer.len() {
             return Err(std::io::Error::new(
                 ErrorKind::UnexpectedEof,
                 "Not enough bytes",
             ));
         }
-        *self = match bool::try_from(buffer[*starting_from_index]) {
+        let result = match bool::try_from(buffer[*starting_from_index]) {
             Ok(value) => value,
             Err(error) => {
                 return Err(std::io::Error::new(
@@ -151,7 +150,7 @@ impl FCSerialize for bool {
             }
         };
         *starting_from_index += 1;
-        Ok(())
+        Ok(result)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -161,11 +160,11 @@ impl FCSerialize for bool {
 }
 
 impl FCSerialize for Position {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         // TODO can we make this a macro?
-        self.x.read(starting_from_index, buffer)?;
-        self.y.read(starting_from_index, buffer)?;
-        Ok(())
+        let x = f64::read(starting_from_index, buffer)?;
+        let y = f64::read(starting_from_index, buffer)?;
+        Ok(Position{x, y})
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -177,10 +176,10 @@ impl FCSerialize for Position {
 }
 
 impl FCSerialize for RectSize {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        self.width.read(starting_from_index, buffer)?;
-        self.height.read(starting_from_index, buffer)?;
-        Ok(())
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        let width = f64::read(starting_from_index, buffer)?;
+        let height = f64::read(starting_from_index, buffer)?;
+        Ok(RectSize{width, height})
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -191,10 +190,10 @@ impl FCSerialize for RectSize {
 }
 
 impl FCSerialize for Area {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        self.center.read(starting_from_index, buffer)?;
-        self.size.read(starting_from_index, buffer)?;
-        Ok(())
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        let center = Position::read(starting_from_index, buffer)?;
+        let size = RectSize::read(starting_from_index, buffer)?;
+        Ok(Area{center, size})
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -205,9 +204,9 @@ impl FCSerialize for Area {
 }
 
 impl FCSerialize for Joint {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        self.position.read(starting_from_index, buffer)?;
-        Ok(())
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        let position = Position::read(starting_from_index, buffer)?;
+        Ok(Joint{position})
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -217,9 +216,9 @@ impl FCSerialize for Joint {
 }
 
 impl FCSerialize for RefJoint {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        self.index.read(starting_from_index, buffer)?;
-        Ok(())
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        let index = u32::read(starting_from_index, buffer)?;
+        Ok(RefJoint{index})
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -229,21 +228,18 @@ impl FCSerialize for RefJoint {
 }
 
 impl FCSerialize for LevelBlock {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        self.kind.read(starting_from_index, buffer)?;
-        self.center.read(starting_from_index, buffer)?;
-        match self.kind {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        let kind = u8::read(starting_from_index, buffer)?;
+        let center = Position::read(starting_from_index, buffer)?;
+        let shape = match kind {
             0 | 1 => {
-                let mut size = RectSize::default();
-                size.read(starting_from_index, buffer)?;
-                let mut angle = f64::default();
-                angle.read(starting_from_index, buffer)?;
-                self.shape = LevelShape::Rect { size, angle };
+                let mut size = RectSize::read(starting_from_index, buffer)?;
+                let mut angle = f64::read(starting_from_index, buffer)?;
+                LevelShape::Rect { size, angle }
             }
             2 | 3 => {
-                let mut radius = f64::default();
-                radius.read(starting_from_index, buffer)?;
-                self.shape = LevelShape::Circle { radius };
+                let mut radius = f64::read(starting_from_index, buffer)?;
+                LevelShape::Circle { radius }
             }
             _ => {
                 // TODO use thiserror to save 1 line of code
@@ -253,7 +249,7 @@ impl FCSerialize for LevelBlock {
                 ));
             }
         }
-        Ok(())
+        Ok(LevelBlock { kind, center, shape })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -279,10 +275,9 @@ impl FCSerialize for LevelBlock {
 }
 
 impl FCSerialize for WheelDirection {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        let mut spin = u8::default();
-        spin.read(starting_from_index, buffer)?;
-        *self = match spin {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        let mut spin = u8::read(starting_from_index, buffer)?;
+        let result = match spin {
             0 => WheelDirection::Neutral,
             1 => WheelDirection::Clockwise,
             2 => WheelDirection::Counterclockwise,
@@ -293,7 +288,7 @@ impl FCSerialize for WheelDirection {
                 ));
             }
         };
-        Ok(())
+        Ok(result)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -308,7 +303,7 @@ impl FCSerialize for WheelDirection {
 }
 
 impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         for element in self {
             element.read(starting_from_index, buffer)?;
         }
@@ -324,7 +319,7 @@ impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
 }
 
 impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         self.clear();
         let mut num_elements = u32::default();
         num_elements.read(starting_from_index, buffer)?;
@@ -353,7 +348,7 @@ impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
 }
 
 impl<T: FCSerialize + Default> FCSerialize for Option<T> {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let mut is_some = bool::default();
         is_some.read(starting_from_index, buffer)?;
         if is_some {
@@ -381,8 +376,8 @@ impl<T: FCSerialize + Default> FCSerialize for Option<T> {
 }
 
 impl FCSerialize for DesignBlock {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
-        self.kind.read(starting_from_index, buffer)?;
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        let kind = f64::read(starting_from_index, buffer)?;
         match self.kind {
             0 => {
                 let mut center = Position::default();
@@ -521,7 +516,7 @@ impl FCSerialize for DesignBlock {
 }
 
 impl FCSerialize for FrozenDesign {
-    fn read(&mut self, starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<()> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let start_of_file = *starting_from_index;
         let mut magic = <[u8; 4]>::default();
         magic.read(starting_from_index, buffer)?;
@@ -539,12 +534,12 @@ impl FCSerialize for FrozenDesign {
                 "Only version 1 is supported",
             ));
         }
-        self.level_id.read(starting_from_index, buffer)?;
-        self.build_area.read(starting_from_index, buffer)?;
-        self.goal_area.read(starting_from_index, buffer)?;
-        self.joints.read(starting_from_index, buffer)?;
-        self.level_blocks.read(starting_from_index, buffer)?;
-        self.design_blocks.read(starting_from_index, buffer)?;
+        let level_id = f64::read(starting_from_index, buffer)?;
+        let build_area = f64::read(starting_from_index, buffer)?;
+        let goal_area = f64::read(starting_from_index, buffer)?;
+        let joints = f64::read(starting_from_index, buffer)?;
+        let level_blocks = f64::read(starting_from_index, buffer)?;
+        let design_blocks = f64::read(starting_from_index, buffer)?;
         let start_of_checksum = *starting_from_index;
         let mut checksum_in_file = u32::default();
         checksum_in_file.read(starting_from_index, buffer)?;
