@@ -304,10 +304,7 @@ impl FCSerialize for WheelDirection {
 
 impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        for element in self {
-            element.read(starting_from_index, buffer)?;
-        }
-        Ok(())
+        Ok(array_init::array_init(|| T::read(starting_from_index, buffer)?))
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
