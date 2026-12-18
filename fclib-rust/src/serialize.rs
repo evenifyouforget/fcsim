@@ -164,7 +164,7 @@ impl FCSerialize for Position {
         // TODO can we make this a macro?
         let x = f64::read(starting_from_index, buffer)?;
         let y = f64::read(starting_from_index, buffer)?;
-        Ok(Position{x, y})
+        Ok(Position { x, y })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -179,7 +179,7 @@ impl FCSerialize for RectSize {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let width = f64::read(starting_from_index, buffer)?;
         let height = f64::read(starting_from_index, buffer)?;
-        Ok(RectSize{width, height})
+        Ok(RectSize { width, height })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -193,7 +193,7 @@ impl FCSerialize for Area {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let center = Position::read(starting_from_index, buffer)?;
         let size = RectSize::read(starting_from_index, buffer)?;
-        Ok(Area{center, size})
+        Ok(Area { center, size })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -206,7 +206,7 @@ impl FCSerialize for Area {
 impl FCSerialize for Joint {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let position = Position::read(starting_from_index, buffer)?;
-        Ok(Joint{position})
+        Ok(Joint { position })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -218,7 +218,7 @@ impl FCSerialize for Joint {
 impl FCSerialize for RefJoint {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let index = u32::read(starting_from_index, buffer)?;
-        Ok(RefJoint{index})
+        Ok(RefJoint { index })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -249,7 +249,11 @@ impl FCSerialize for LevelBlock {
                 ));
             }
         };
-        Ok(LevelBlock { kind, center, shape })
+        Ok(LevelBlock {
+            kind,
+            center,
+            shape,
+        })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -320,7 +324,9 @@ impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
 impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let num_elements = u32::read(starting_from_index, buffer)?;
-        (0..num_elements).map(|_| T::read(starting_from_index, buffer)).collect()
+        (0..num_elements)
+            .map(|_| T::read(starting_from_index, buffer))
+            .collect()
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -427,7 +433,7 @@ impl FCSerialize for DesignBlock {
                 ));
             }
         };
-        Ok(DesignBlock{kind, shape})
+        Ok(DesignBlock { kind, shape })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -587,13 +593,13 @@ impl FCSerialize for FrozenDesign {
         }
         // TODO check joints constraint
         // and yet pytest already passes without this. :(
-        Ok(FrozenDesign{
+        Ok(FrozenDesign {
             level_id,
             build_area,
             goal_area,
             joints,
             level_blocks,
-            design_blocks
+            design_blocks,
         })
     }
 

@@ -36,7 +36,7 @@ fn main() {
         Ok(value) => value,
         Err(err) => {
             eprintln!("Invalid file: {err}");
-        std::process::exit(exitcode::DATAERR);
+            std::process::exit(exitcode::DATAERR);
         }
     };
     // assert that we reached the end of the file
