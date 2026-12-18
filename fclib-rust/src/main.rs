@@ -2,7 +2,7 @@ mod serialize;
 mod text_format;
 mod types;
 
-use std::io::{ErrorKind, Read};
+use std::io::Read;
 
 use crate::{
     serialize::FCSerialize,
