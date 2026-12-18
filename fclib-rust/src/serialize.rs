@@ -26,7 +26,7 @@ impl FCSerialize for f64 {
         );
         *starting_from_index += 8;
         // a general serialization library would not assert this, but .fcd requires finite
-        if !self.is_finite() {
+        if !result.is_finite() {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 "f64 must be finite",
@@ -248,7 +248,7 @@ impl FCSerialize for LevelBlock {
                     "LevelBlock kind must be <= 3",
                 ));
             }
-        }
+        };
         Ok(LevelBlock { kind, center, shape })
     }
 
@@ -319,15 +319,8 @@ impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
 
 impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        self.clear();
-        let mut num_elements = u32::default();
-        num_elements.read(starting_from_index, buffer)?;
-        for _ in 0..num_elements {
-            let mut element = T::default();
-            element.read(starting_from_index, buffer)?;
-            self.push(element);
-        }
-        Ok(())
+        let num_elements = u32::read(starting_from_index, buffer)?;
+        Vec::from_fn(num_elements, |_| T::read(starting_from_index, buffer)).into_iter().collect()?
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
