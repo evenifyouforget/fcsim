@@ -320,14 +320,7 @@ impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
 impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let num_elements = u32::read(starting_from_index, buffer)?;
-        if let Ok(num_elements_usize) = usize::try_from(num_elements) {
-            Ok(Vec::from_fn(num_elements_usize, |_| T::read(starting_from_index, buffer)).into_iter().collect()?)
-        } else {
-            Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "Failed to cast u32 to usize",
-            ))
-        }
+        (0..num_elements).map(|_| T::read(starting_from_index, buffer)).collect()
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
