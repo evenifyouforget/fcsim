@@ -71,12 +71,6 @@ fn print_design(design: FrozenDesign) -> std::io::Result<()> {
     println!("level_blocks {}", design.level_blocks.len());
     for (index, block) in design.level_blocks.iter().enumerate() {
         match &block.shape {
-            LevelShape::Invalid => {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "LevelShape was Invalid",
-                ));
-            }
             LevelShape::Rect { size, angle } => {
                 println!(
                     "level_block {} {} {} {} {}",
@@ -101,12 +95,6 @@ fn print_design(design: FrozenDesign) -> std::io::Result<()> {
     println!("design_blocks {}", design.design_blocks.len());
     for (index, block) in design.design_blocks.iter().enumerate() {
         match &block.shape {
-            DesignShape::Invalid => {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "DesignShape was Invalid",
-                ));
-            }
             DesignShape::GoalRect {
                 center,
                 size,
