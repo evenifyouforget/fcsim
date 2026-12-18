@@ -260,12 +260,6 @@ impl FCSerialize for LevelBlock {
         self.kind.write(buffer)?;
         self.center.write(buffer)?;
         match &self.shape {
-            LevelShape::Invalid => {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "LevelBlock kind was Invalid",
-                ));
-            }
             LevelShape::Rect { size, angle } => {
                 size.write(buffer)?;
                 angle.write(buffer)?;
@@ -321,7 +315,7 @@ impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
     }
 }
 
-impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
+impl<T: FCSerialize> FCSerialize for Vec<T> {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let num_elements = u32::read(starting_from_index, buffer)?;
         (0..num_elements)
@@ -345,7 +339,7 @@ impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
     }
 }
 
-impl<T: FCSerialize + Default> FCSerialize for Option<T> {
+impl<T: FCSerialize> FCSerialize for Option<T> {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let is_some = bool::read(starting_from_index, buffer)?;
         Ok(if is_some {
@@ -439,12 +433,6 @@ impl FCSerialize for DesignBlock {
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
         self.kind.write(buffer)?;
         match &self.shape {
-            DesignShape::Invalid => {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "DesignBlock kind was Invalid",
-                ));
-            }
             DesignShape::GoalRect {
                 center,
                 size,
@@ -552,12 +540,6 @@ impl FCSerialize for FrozenDesign {
 
         for block in &design_blocks {
             match &block.shape {
-                DesignShape::Invalid => {
-                    return Err(std::io::Error::new(
-                        ErrorKind::InvalidData,
-                        "DesignShape was Invalid",
-                    ));
-                }
                 DesignShape::GoalRect { joints, .. } => {
                     for joint in joints {
                         let index = joint_to_index(joint)?;
