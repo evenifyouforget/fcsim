@@ -30,13 +30,8 @@ pub struct RefJoint {
 // TODO get rid of Default and Invalid (saves a lot of code for handling Invalid)
 #[derive(Debug, PartialEq)]
 pub enum LevelShape {
-    Rect {
-        size: RectSize,
-        angle: f64,
-    },
-    Circle {
-        radius: f64,
-    },
+    Rect { size: RectSize, angle: f64 },
+    Circle { radius: f64 },
 }
 
 #[derive(Debug, PartialEq)]
