@@ -233,12 +233,12 @@ impl FCSerialize for LevelBlock {
         let center = Position::read(starting_from_index, buffer)?;
         let shape = match kind {
             0 | 1 => {
-                let mut size = RectSize::read(starting_from_index, buffer)?;
-                let mut angle = f64::read(starting_from_index, buffer)?;
+                let size = RectSize::read(starting_from_index, buffer)?;
+                let angle = f64::read(starting_from_index, buffer)?;
                 LevelShape::Rect { size, angle }
             }
             2 | 3 => {
-                let mut radius = f64::read(starting_from_index, buffer)?;
+                let radius = f64::read(starting_from_index, buffer)?;
                 LevelShape::Circle { radius }
             }
             _ => {
@@ -276,7 +276,7 @@ impl FCSerialize for LevelBlock {
 
 impl FCSerialize for WheelDirection {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let mut spin = u8::read(starting_from_index, buffer)?;
+        let spin = u8::read(starting_from_index, buffer)?;
         let result = match spin {
             0 => WheelDirection::Neutral,
             1 => WheelDirection::Clockwise,
@@ -320,7 +320,14 @@ impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
 impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let num_elements = u32::read(starting_from_index, buffer)?;
-        Vec::from_fn(num_elements, |_| T::read(starting_from_index, buffer)).into_iter().collect()?
+        if let Ok(num_elements_usize) = usize::try_from(num_elements) {
+            Ok(Vec::from_fn(num_elements_usize, |_| T::read(starting_from_index, buffer)).into_iter().collect()?)
+        } else {
+            Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "Failed to cast u32 to usize",
+            ))
+        }
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -341,16 +348,13 @@ impl<T: FCSerialize + Default> FCSerialize for Vec<T> {
 
 impl<T: FCSerialize + Default> FCSerialize for Option<T> {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let mut is_some = bool::default();
-        is_some.read(starting_from_index, buffer)?;
-        if is_some {
-            let mut inner = T::default();
-            inner.read(starting_from_index, buffer)?;
-            *self = Some(inner);
+        let is_some = bool::read(starting_from_index, buffer)?;
+        Ok(if is_some {
+            let inner = T::read(starting_from_index, buffer)?;
+            Some(inner)
         } else {
-            *self = None;
-        }
-        Ok(())
+            None
+        })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -369,40 +373,29 @@ impl<T: FCSerialize + Default> FCSerialize for Option<T> {
 
 impl FCSerialize for DesignBlock {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let kind = f64::read(starting_from_index, buffer)?;
-        match self.kind {
+        let kind = u8::read(starting_from_index, buffer)?;
+        let shape = match kind {
             0 => {
-                let mut center = Position::default();
-                center.read(starting_from_index, buffer)?;
-                let mut size = RectSize::default();
-                size.read(starting_from_index, buffer)?;
-                let mut angle = f64::default();
-                angle.read(starting_from_index, buffer)?;
-                let mut joints = <[RefJoint; 5]>::default();
-                joints.read(starting_from_index, buffer)?;
-                self.shape = DesignShape::GoalRect {
+                let center = Position::read(starting_from_index, buffer)?;
+                let size = RectSize::read(starting_from_index, buffer)?;
+                let angle = f64::read(starting_from_index, buffer)?;
+                let joints = <[RefJoint; 5]>::read(starting_from_index, buffer)?;
+                DesignShape::GoalRect {
                     center,
                     size,
                     angle,
                     joints,
-                };
+                }
             }
             1 | 2 => {
-                let mut center = Position::default();
-                center.read(starting_from_index, buffer)?;
-                let mut length = f64::default();
-                length.read(starting_from_index, buffer)?;
-                let mut angle = f64::default();
-                angle.read(starting_from_index, buffer)?;
-                let mut left_end = Position::default();
-                left_end.read(starting_from_index, buffer)?;
-                let mut right_end = Position::default();
-                right_end.read(starting_from_index, buffer)?;
-                let mut left_joint = RefJoint::default();
-                left_joint.read(starting_from_index, buffer)?;
-                let mut right_joint = RefJoint::default();
-                right_joint.read(starting_from_index, buffer)?;
-                self.shape = DesignShape::Rod {
+                let center = Position::read(starting_from_index, buffer)?;
+                let length = f64::read(starting_from_index, buffer)?;
+                let angle = f64::read(starting_from_index, buffer)?;
+                let left_end = Position::read(starting_from_index, buffer)?;
+                let right_end = Position::read(starting_from_index, buffer)?;
+                let left_joint = RefJoint::read(starting_from_index, buffer)?;
+                let right_joint = RefJoint::read(starting_from_index, buffer)?;
+                DesignShape::Rod {
                     center,
                     length,
                     angle,
@@ -410,35 +403,29 @@ impl FCSerialize for DesignBlock {
                     right_end,
                     left_joint,
                     right_joint,
-                };
+                }
             }
             3 => {
-                let mut radius = f64::default();
-                radius.read(starting_from_index, buffer)?;
-                let mut angle = f64::default();
-                angle.read(starting_from_index, buffer)?;
-                let mut spin = WheelDirection::default();
-                spin.read(starting_from_index, buffer)?;
-                let mut is_goal = bool::default();
-                is_goal.read(starting_from_index, buffer)?;
-                let mut core_joints = <[RefJoint; 5]>::default();
-                core_joints.read(starting_from_index, buffer)?;
-                let mut optional_joints = Option::<[RefJoint; 4]>::default();
-                optional_joints.read(starting_from_index, buffer)?;
+                let radius = f64::read(starting_from_index, buffer)?;
+                let angle = f64::read(starting_from_index, buffer)?;
+                let spin = WheelDirection::read(starting_from_index, buffer)?;
+                let is_goal = bool::read(starting_from_index, buffer)?;
+                let core_joints = <[RefJoint; 5]>::read(starting_from_index, buffer)?;
+                let optional_joints = Option::<[RefJoint; 4]>::read(starting_from_index, buffer)?;
                 if optional_joints.is_some() != (radius > 20.0) {
                     return Err(std::io::Error::new(
                         ErrorKind::InvalidData,
                         "Constraint violated: (inner.present == 1) == (radius > 20)",
                     ));
                 }
-                self.shape = DesignShape::Wheel {
+                DesignShape::Wheel {
                     radius,
                     angle,
                     spin,
                     is_goal,
                     core_joints,
                     optional_joints,
-                };
+                }
             }
             _ => {
                 return Err(std::io::Error::new(
@@ -446,8 +433,8 @@ impl FCSerialize for DesignBlock {
                     "DesignBlock kind must be <= 3",
                 ));
             }
-        }
-        Ok(())
+        };
+        Ok(DesignBlock{kind, shape})
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -510,31 +497,28 @@ impl FCSerialize for DesignBlock {
 impl FCSerialize for FrozenDesign {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
         let start_of_file = *starting_from_index;
-        let mut magic = <[u8; 4]>::default();
-        magic.read(starting_from_index, buffer)?;
+        let magic = <[u8; 4]>::read(starting_from_index, buffer)?;
         if magic != MAGIC {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 "Magic bytes do not match FCDS exactly",
             ));
         }
-        let mut version = u16::default();
-        version.read(starting_from_index, buffer)?;
+        let version = u16::read(starting_from_index, buffer)?;
         if version != 1 {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 "Only version 1 is supported",
             ));
         }
-        let level_id = f64::read(starting_from_index, buffer)?;
-        let build_area = f64::read(starting_from_index, buffer)?;
-        let goal_area = f64::read(starting_from_index, buffer)?;
-        let joints = f64::read(starting_from_index, buffer)?;
-        let level_blocks = f64::read(starting_from_index, buffer)?;
-        let design_blocks = f64::read(starting_from_index, buffer)?;
+        let level_id = i32::read(starting_from_index, buffer)?;
+        let build_area = Area::read(starting_from_index, buffer)?;
+        let goal_area = Area::read(starting_from_index, buffer)?;
+        let joints = Vec::<Joint>::read(starting_from_index, buffer)?;
+        let level_blocks = Vec::<LevelBlock>::read(starting_from_index, buffer)?;
+        let design_blocks = Vec::<DesignBlock>::read(starting_from_index, buffer)?;
         let start_of_checksum = *starting_from_index;
-        let mut checksum_in_file = u32::default();
-        checksum_in_file.read(starting_from_index, buffer)?;
+        let checksum_in_file = u32::read(starting_from_index, buffer)?;
         let checksum_computed = crc32fast::hash(&buffer[start_of_file..start_of_checksum]);
         if checksum_in_file != checksum_computed {
             return Err(std::io::Error::new(
@@ -546,10 +530,10 @@ impl FCSerialize for FrozenDesign {
         // repeating the same check code 3 times is ugly,
         // but they all need to borrow joint_used and joint_owned mutably,
         // so I didn't see a better way.
-        let mut joint_used = vec![false; self.joints.len()];
-        let mut joint_owned = vec![0; self.joints.len()];
+        let joints_len = joints.len();
+        let mut joint_used = vec![false; joints_len];
+        let mut joint_owned = vec![0; joints_len];
 
-        let joints_len = self.joints.len();
         let joint_to_index = move |joint: &RefJoint| {
             if let Ok(index) = usize::try_from(joint.index) {
                 if index >= joints_len {
@@ -567,7 +551,7 @@ impl FCSerialize for FrozenDesign {
             }
         };
 
-        for block in &self.design_blocks {
+        for block in &design_blocks {
             match &block.shape {
                 DesignShape::Invalid => {
                     return Err(std::io::Error::new(
@@ -610,7 +594,14 @@ impl FCSerialize for FrozenDesign {
         }
         // TODO check joints constraint
         // and yet pytest already passes without this. :(
-        Ok(())
+        Ok(FrozenDesign{
+            level_id,
+            build_area,
+            goal_area,
+            joints,
+            level_blocks,
+            design_blocks
+        })
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {

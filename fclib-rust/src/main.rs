@@ -31,12 +31,14 @@ fn main() {
         }
     };
 
-    let mut design = FrozenDesign::default();
     let mut starting_from_index = 0;
-    if let Err(err) = design.read(&mut starting_from_index, &fcd_raw_in[..]) {
-        eprintln!("Invalid file: {err}");
+    let design = match FrozenDesign::read(&mut starting_from_index, &fcd_raw_in[..]) {
+        Ok(value) => value,
+        Err(err) => {
+            eprintln!("Invalid file: {err}");
         std::process::exit(exitcode::DATAERR);
-    }
+        }
+    };
     // assert that we reached the end of the file
     if starting_from_index != fcd_raw_in.len() {
         eprintln!("Invalid file: there were excess bytes after the design data");
