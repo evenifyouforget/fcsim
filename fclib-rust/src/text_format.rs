@@ -78,42 +78,42 @@ impl<T: FCTextFormat> FCTextFormat for Option<T> {
 }
 
 
-// would be nice if FrozenDesign was also FCTextFormat and we only println! once
-// TODO move to text_format.rs
-fn print_design(design: FrozenDesign) -> std::io::Result<()> {
-    println!("fcd 1");
-    println!("level_id {}", design.level_id);
-    println!("build_area {}", design.build_area.to_fc_text());
-    println!("goal_area {}", design.goal_area.to_fc_text());
-    println!("joints {}", design.joints.len());
+impl<T: FCTextFormat> FCTextFormat for FrozenDesign {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
+    writeln!(writer, "fcd 1")?;
+    writeln!(writer, "level_id {}", design.level_id)?;
+    write!(writer, "build_area ")?;
+    design.build_area.to_fc_text(writer)?;
+    write!(writer, "\ngoal_area ")?;
+    design.goal_area.to_fc_text(writer)?;
+    writeln!(writer, "\njoints {}", design.joints.len())?;
     for (index, joint) in design.joints.iter().enumerate() {
-        println!("joint {} {}", index, joint.position.to_fc_text());
+        write!(writer, "joint {} ", index)?;
+        joint.position.to_fc_text(writer)?;
+        writeln!(writer)?;
     }
-    println!("level_blocks {}", design.level_blocks.len());
+    writeln!(writer, "level_blocks {}", design.level_blocks.len())?;
     for (index, block) in design.level_blocks.iter().enumerate() {
+                write!(
+                    "level_block {} {} ",
+                    index,
+                    block.kind
+                );
+                block.center.to_fc_text(writer)?;
+                write!(writer, " ")?;
         match &block.shape {
             LevelShape::Rect { size, angle } => {
-                println!(
-                    "level_block {} {} {} {} {}",
-                    index,
-                    block.kind,
-                    block.center.to_fc_text(),
-                    size.to_fc_text(),
-                    angle.to_fc_text()
-                );
+                size.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                angle.to_fc_text(writer)?;
             }
             LevelShape::Circle { radius } => {
-                println!(
-                    "level_block {} {} {} {}",
-                    index,
-                    block.kind,
-                    block.center.to_fc_text(),
-                    radius.to_fc_text()
-                );
+                radius.to_fc_text(writer)?;
             }
         }
+        writeln!(writer)?;
     }
-    println!("design_blocks {}", design.design_blocks.len());
+    writeln!(writer, "design_blocks {}", design.design_blocks.len())?;
     for (index, block) in design.design_blocks.iter().enumerate() {
         match &block.shape {
             DesignShape::GoalRect {
@@ -122,14 +122,18 @@ fn print_design(design: FrozenDesign) -> std::io::Result<()> {
                 angle,
                 joints,
             } => {
-                println!(
-                    "goal_box {} {} {} {} {}",
+                write!(
+                    "goal_box {} ",
                     index,
-                    center.to_fc_text(),
-                    size.to_fc_text(),
-                    angle.to_fc_text(),
-                    joints.to_fc_text()
                 );
+                center.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                size.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                angle.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                joints.to_fc_text(writer)?;
+        writeln!(writer)?;
             }
             DesignShape::Rod {
                 center,
@@ -141,18 +145,25 @@ fn print_design(design: FrozenDesign) -> std::io::Result<()> {
                 right_joint,
             } => {
                 let thickness = if block.kind == 1 { 8 } else { 4 };
-                println!(
-                    "rod {} {} {} {} {} {} {} {} {}",
+                write!(
+                    "rod {} {} ",
                     index,
-                    thickness,
-                    center.to_fc_text(),
-                    length.to_fc_text(),
-                    angle.to_fc_text(),
-                    left_end.to_fc_text(),
-                    right_end.to_fc_text(),
-                    left_joint.to_fc_text(),
-                    right_joint.to_fc_text()
+                    thickness
                 );
+                    center.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    length.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    angle.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    left_end.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    right_end.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    left_joint.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    right_joint.to_fc_text(writer)?;
+        writeln!(writer)?;
             }
             DesignShape::Wheel {
                 radius,
@@ -162,18 +173,23 @@ fn print_design(design: FrozenDesign) -> std::io::Result<()> {
                 core_joints,
                 optional_joints,
             } => {
-                println!(
-                    "wheel {} {} {} {} {} {} {}",
+                write!(
+                    "wheel {} ",
                     index,
-                    radius.to_fc_text(),
-                    angle.to_fc_text(),
-                    spin.to_fc_text(),
-                    (if *is_goal { 1 } else { 0 }),
-                    core_joints.to_fc_text(),
-                    optional_joints.to_fc_text()
                 );
+                    radius.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    angle.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    spin.to_fc_text(writer)?;
+                write!(" {} ", *is_goal as u8)
+                    core_joints.to_fc_text(writer)?;
+                write!(writer, " ")?;
+                    optional_joints.to_fc_text(writer)?;
+        writeln!(writer)?;
             }
         }
     }
     Ok(())
 }
+    }
