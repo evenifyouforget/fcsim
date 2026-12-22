@@ -49,9 +49,12 @@ impl FCSerialize for f64 {
     }
 }
 
-impl FCSerialize for i32 {
+macro_rules! impl_fcserialize_simple {
+    ( $( $t:ty ),* ) => {
+        $(
+        impl FCSerialize for $t {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        Ok(read_primitive!(i32, starting_from_index, buffer))
+        Ok(read_primitive!($t, starting_from_index, buffer))
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -59,39 +62,11 @@ impl FCSerialize for i32 {
         Ok(())
     }
 }
-
-impl FCSerialize for u32 {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        Ok(read_primitive!(u32, starting_from_index, buffer))
-    }
-
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        buffer.extend_from_slice(&self.to_le_bytes());
-        Ok(())
-    }
+        )*
+}
 }
 
-impl FCSerialize for u16 {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        Ok(read_primitive!(u16, starting_from_index, buffer))
-    }
-
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        buffer.extend_from_slice(&self.to_le_bytes());
-        Ok(())
-    }
-}
-
-impl FCSerialize for u8 {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        Ok(read_primitive!(u8, starting_from_index, buffer))
-    }
-
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        buffer.extend_from_slice(&self.to_le_bytes());
-        Ok(())
-    }
-}
+impl_fcserialize_simple!(i32, u32, u16, u8);
 
 impl FCSerialize for bool {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
