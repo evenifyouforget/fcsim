@@ -12,24 +12,22 @@ pub trait FCSerialize: Sized {
 }
 
 macro_rules! read_primitive {
-    ( $t:ty, $starting_from_index:expr, $buffer:expr ) => {
-        {
-            let t_size = std::mem::size_of::<$t>();
-            if *$starting_from_index + t_size > $buffer.len() {
-                return Err(std::io::Error::new(
-                    ErrorKind::UnexpectedEof,
-                    "Not enough bytes",
-                ));
-            }
-            let result = <$t>::from_le_bytes(
-                $buffer[*$starting_from_index..*$starting_from_index + t_size]
-                    .try_into()
-                    .expect("Unable to convert slice to array"),
-            );
-            *$starting_from_index += t_size;
-            result
+    ( $t:ty, $starting_from_index:expr, $buffer:expr ) => {{
+        let t_size = std::mem::size_of::<$t>();
+        if *$starting_from_index + t_size > $buffer.len() {
+            return Err(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Not enough bytes",
+            ));
         }
-    };
+        let result = <$t>::from_le_bytes(
+            $buffer[*$starting_from_index..*$starting_from_index + t_size]
+                .try_into()
+                .expect("Unable to convert slice to array"),
+        );
+        *$starting_from_index += t_size;
+        result
+    }};
 }
 
 impl FCSerialize for f64 {
