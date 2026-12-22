@@ -7,7 +7,7 @@ use std::io::Read;
 use crate::{
     serialize::FCSerialize,
     text_format::FCTextFormat,
-    types::{DesignShape, FrozenDesign, LevelShape},
+    types::FrozenDesign,
 };
 
 fn read_stdin_until_eof() -> std::io::Result<Vec<u8>> {
