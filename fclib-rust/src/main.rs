@@ -4,11 +4,7 @@ mod types;
 
 use std::io::Read;
 
-use crate::{
-    serialize::FCSerialize,
-    text_format::FCTextFormat,
-    types::FrozenDesign,
-};
+use crate::{serialize::FCSerialize, text_format::FCTextFormat, types::FrozenDesign};
 
 fn read_stdin_until_eof() -> std::io::Result<Vec<u8>> {
     let mut buf = Vec::new();

@@ -169,7 +169,7 @@ impl FCTextFormat for FrozenDesign {
                     optional_joints.to_fc_text(writer)?;
                 }
             }
-                    writeln!(writer)?;
+            writeln!(writer)?;
         }
         Ok(())
     }
