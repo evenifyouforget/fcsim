@@ -306,13 +306,17 @@ impl FCSerialize for DesignBlock {
                 }
             }
             1 | 2 => {
-                read_multiple!(starting_from_index, buffer, center,
+                read_multiple!(
+                    starting_from_index,
+                    buffer,
+                    center,
                     length,
                     angle,
                     left_end,
                     right_end,
                     left_joint,
-                    right_joint);
+                    right_joint
+                );
                 DesignShape::Rod {
                     center,
                     length,
@@ -324,12 +328,16 @@ impl FCSerialize for DesignBlock {
                 }
             }
             3 => {
-                read_multiple!(starting_from_index, buffer, radius,
+                read_multiple!(
+                    starting_from_index,
+                    buffer,
+                    radius,
                     angle,
                     spin,
                     is_goal,
                     core_joints,
-                    optional_joints);
+                    optional_joints
+                );
                 // compile error on type inference if you don't do this
                 let optional_joints: Option<_> = optional_joints;
 
@@ -427,12 +435,16 @@ impl FCSerialize for FrozenDesign {
             ));
         }
 
-        read_multiple!(starting_from_index, buffer, level_id,
+        read_multiple!(
+            starting_from_index,
+            buffer,
+            level_id,
             build_area,
             goal_area,
             joints,
             level_blocks,
-            design_blocks);
+            design_blocks
+        );
         // compile error on type inference if you don't do this
         let joints: Vec<Joint> = joints;
         let level_blocks: Vec<LevelBlock> = level_blocks;
