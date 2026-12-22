@@ -1,7 +1,6 @@
-
 use crate::types::{
-    Area, DesignBlock, DesignShape, FrozenDesign, Joint, LevelBlock, LevelShape, Position,
-    RectSize, RefJoint, WheelDirection, FcError, FcResult
+    Area, DesignBlock, DesignShape, FcError, FcResult, FrozenDesign, Joint, LevelBlock, LevelShape,
+    Position, RectSize, RefJoint, WheelDirection,
 };
 
 // serde won't give us the right data layout, so we'll define it ourselves
