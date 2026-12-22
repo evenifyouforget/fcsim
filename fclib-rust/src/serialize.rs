@@ -11,20 +11,30 @@ pub trait FCSerialize: Sized {
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()>;
 }
 
+macro_rules! read_primitive {
+    ( $t:ty, $starting_from_index:expr, $buffer:expr ) => {
+        {
+            let t_size = std::mem::size_of::<$t>();
+            if *$starting_from_index + t_size > $buffer.len() {
+                return Err(std::io::Error::new(
+                    ErrorKind::UnexpectedEof,
+                    "Not enough bytes",
+                ));
+            }
+            let result = <$t>::from_le_bytes(
+                $buffer[*$starting_from_index..*$starting_from_index + t_size]
+                    .try_into()
+                    .expect("Unable to convert slice to array"),
+            );
+            *$starting_from_index += t_size;
+            result
+        }
+    };
+}
+
 impl FCSerialize for f64 {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        if *starting_from_index + 8 > buffer.len() {
-            return Err(std::io::Error::new(
-                ErrorKind::UnexpectedEof,
-                "Not enough bytes",
-            ));
-        }
-        let result = f64::from_le_bytes(
-            buffer[*starting_from_index..*starting_from_index + 8]
-                .try_into()
-                .expect("Unable to convert slice to array"),
-        );
-        *starting_from_index += 8;
+        let result = read_primitive!(f64, starting_from_index, buffer);
         // a general serialization library would not assert this, but .fcd requires finite
         if !result.is_finite() {
             return Err(std::io::Error::new(
@@ -43,22 +53,7 @@ impl FCSerialize for f64 {
 
 impl FCSerialize for i32 {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        // TODO make this section a macro
-        // it is nearly identical for all the primitive types, and we only need all this code
-        // because from_le_bytes is not a trait
-        if *starting_from_index + 4 > buffer.len() {
-            return Err(std::io::Error::new(
-                ErrorKind::UnexpectedEof,
-                "Not enough bytes",
-            ));
-        }
-        let result = i32::from_le_bytes(
-            buffer[*starting_from_index..*starting_from_index + 4]
-                .try_into()
-                .expect("Unable to convert slice to array"),
-        );
-        *starting_from_index += 4;
-        Ok(result)
+        Ok(read_primitive!(i32, starting_from_index, buffer))
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -69,19 +64,7 @@ impl FCSerialize for i32 {
 
 impl FCSerialize for u32 {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        if *starting_from_index + 4 > buffer.len() {
-            return Err(std::io::Error::new(
-                ErrorKind::UnexpectedEof,
-                "Not enough bytes",
-            ));
-        }
-        let result = u32::from_le_bytes(
-            buffer[*starting_from_index..*starting_from_index + 4]
-                .try_into()
-                .expect("Unable to convert slice to array"),
-        );
-        *starting_from_index += 4;
-        Ok(result)
+        Ok(read_primitive!(u32, starting_from_index, buffer))
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -92,19 +75,7 @@ impl FCSerialize for u32 {
 
 impl FCSerialize for u16 {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        if *starting_from_index + 2 > buffer.len() {
-            return Err(std::io::Error::new(
-                ErrorKind::UnexpectedEof,
-                "Not enough bytes",
-            ));
-        }
-        let result = u16::from_le_bytes(
-            buffer[*starting_from_index..*starting_from_index + 2]
-                .try_into()
-                .expect("Unable to convert slice to array"),
-        );
-        *starting_from_index += 2;
-        Ok(result)
+        Ok(read_primitive!(u16, starting_from_index, buffer))
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -115,15 +86,7 @@ impl FCSerialize for u16 {
 
 impl FCSerialize for u8 {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        if *starting_from_index + 1 > buffer.len() {
-            return Err(std::io::Error::new(
-                ErrorKind::UnexpectedEof,
-                "Not enough bytes",
-            ));
-        }
-        let result = buffer[*starting_from_index];
-        *starting_from_index += 1;
-        Ok(result)
+        Ok(read_primitive!(u8, starting_from_index, buffer))
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -134,13 +97,7 @@ impl FCSerialize for u8 {
 
 impl FCSerialize for bool {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        if *starting_from_index + 1 > buffer.len() {
-            return Err(std::io::Error::new(
-                ErrorKind::UnexpectedEof,
-                "Not enough bytes",
-            ));
-        }
-        let result = match bool::try_from(buffer[*starting_from_index]) {
+        let result = match bool::try_from(read_primitive!(u8, starting_from_index, buffer)) {
             Ok(value) => value,
             Err(error) => {
                 return Err(std::io::Error::new(
@@ -149,7 +106,6 @@ impl FCSerialize for bool {
                 ));
             }
         };
-        *starting_from_index += 1;
         Ok(result)
     }
 
