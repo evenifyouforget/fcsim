@@ -123,7 +123,6 @@ impl FCTextFormat for FrozenDesign {
                     angle.to_fc_text(writer)?;
                     write!(writer, " ")?;
                     joints.to_fc_text(writer)?;
-                    writeln!(writer)?;
                 }
                 DesignShape::Rod {
                     center,
@@ -149,7 +148,6 @@ impl FCTextFormat for FrozenDesign {
                     left_joint.to_fc_text(writer)?;
                     write!(writer, " ")?;
                     right_joint.to_fc_text(writer)?;
-                    writeln!(writer)?;
                 }
                 DesignShape::Wheel {
                     radius,
@@ -169,9 +167,9 @@ impl FCTextFormat for FrozenDesign {
                     core_joints.to_fc_text(writer)?;
                     write!(writer, " ")?;
                     optional_joints.to_fc_text(writer)?;
-                    writeln!(writer)?;
                 }
             }
+                    writeln!(writer)?;
         }
         Ok(())
     }
