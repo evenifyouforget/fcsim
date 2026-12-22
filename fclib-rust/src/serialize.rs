@@ -385,10 +385,7 @@ impl FCSerialize for DesignBlock {
                 angle,
                 joints,
             } => {
-                write_multiple!(buffer, center,
-                size,
-                angle,
-                joints);
+                write_multiple!(buffer, center, size, angle, joints);
             }
             DesignShape::Rod {
                 center,
@@ -399,13 +396,16 @@ impl FCSerialize for DesignBlock {
                 left_joint,
                 right_joint,
             } => {
-                write_multiple!(buffer, center,
-                length,
-                angle,
-                left_end,
-                right_end,
-                left_joint,
-                right_joint);
+                write_multiple!(
+                    buffer,
+                    center,
+                    length,
+                    angle,
+                    left_end,
+                    right_end,
+                    left_joint,
+                    right_joint
+                );
             }
             DesignShape::Wheel {
                 radius,
@@ -415,12 +415,15 @@ impl FCSerialize for DesignBlock {
                 core_joints,
                 optional_joints,
             } => {
-                write_multiple!(buffer, radius,
-                angle,
-                spin,
-                is_goal,
-                core_joints,
-                optional_joints);
+                write_multiple!(
+                    buffer,
+                    radius,
+                    angle,
+                    spin,
+                    is_goal,
+                    core_joints,
+                    optional_joints
+                );
             }
         }
         Ok(())
@@ -545,12 +548,16 @@ impl FCSerialize for FrozenDesign {
         MAGIC.write(buffer)?;
         let version: u16 = 1;
         version.write(buffer)?;
-        write_multiple_fields!(self, buffer, level_id,
+        write_multiple_fields!(
+            self,
+            buffer,
+            level_id,
             build_area,
             goal_area,
             joints,
             level_blocks,
-            design_blocks);
+            design_blocks
+        );
         let checksum = crc32fast::hash(&buffer[..]);
         checksum.write(buffer)?;
         Ok(())
