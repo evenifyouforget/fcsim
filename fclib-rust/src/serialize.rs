@@ -98,8 +98,7 @@ impl FCSerialize for bool {
 
 impl FCSerialize for Position {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        read_multiple!(starting_from_index, buffer, x);
-        let y = f64::read(starting_from_index, buffer)?;
+        read_multiple!(starting_from_index, buffer, x, y);
         Ok(Position { x, y })
     }
 
@@ -113,8 +112,7 @@ impl FCSerialize for Position {
 
 impl FCSerialize for RectSize {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let width = f64::read(starting_from_index, buffer)?;
-        let height = f64::read(starting_from_index, buffer)?;
+        read_multiple!(starting_from_index, buffer, width, height);
         Ok(RectSize { width, height })
     }
 
@@ -127,8 +125,7 @@ impl FCSerialize for RectSize {
 
 impl FCSerialize for Area {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let center = Position::read(starting_from_index, buffer)?;
-        let size = RectSize::read(starting_from_index, buffer)?;
+        read_multiple!(starting_from_index, buffer, center, size);
         Ok(Area { center, size })
     }
 
@@ -141,7 +138,7 @@ impl FCSerialize for Area {
 
 impl FCSerialize for Joint {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let position = Position::read(starting_from_index, buffer)?;
+        read_multiple!(starting_from_index, buffer, position);
         Ok(Joint { position })
     }
 
@@ -153,7 +150,7 @@ impl FCSerialize for Joint {
 
 impl FCSerialize for RefJoint {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let index = u32::read(starting_from_index, buffer)?;
+        read_multiple!(starting_from_index, buffer, index);
         Ok(RefJoint { index })
     }
 
@@ -165,8 +162,7 @@ impl FCSerialize for RefJoint {
 
 impl FCSerialize for LevelBlock {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let kind = u8::read(starting_from_index, buffer)?;
-        let center = Position::read(starting_from_index, buffer)?;
+        read_multiple!(starting_from_index, buffer, kind, center);
         let shape = match kind {
             0 | 1 => {
                 let size = RectSize::read(starting_from_index, buffer)?;
@@ -298,13 +294,10 @@ impl<T: FCSerialize> FCSerialize for Option<T> {
 
 impl FCSerialize for DesignBlock {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let kind = u8::read(starting_from_index, buffer)?;
+        read_multiple!(starting_from_index, buffer, kind);
         let shape = match kind {
             0 => {
-                let center = Position::read(starting_from_index, buffer)?;
-                let size = RectSize::read(starting_from_index, buffer)?;
-                let angle = f64::read(starting_from_index, buffer)?;
-                let joints = <[RefJoint; 5]>::read(starting_from_index, buffer)?;
+                read_multiple!(starting_from_index, buffer, center, size, angle, joints);
                 DesignShape::GoalRect {
                     center,
                     size,
@@ -313,13 +306,13 @@ impl FCSerialize for DesignBlock {
                 }
             }
             1 | 2 => {
-                let center = Position::read(starting_from_index, buffer)?;
-                let length = f64::read(starting_from_index, buffer)?;
-                let angle = f64::read(starting_from_index, buffer)?;
-                let left_end = Position::read(starting_from_index, buffer)?;
-                let right_end = Position::read(starting_from_index, buffer)?;
-                let left_joint = RefJoint::read(starting_from_index, buffer)?;
-                let right_joint = RefJoint::read(starting_from_index, buffer)?;
+                read_multiple!(starting_from_index, buffer, center,
+                    length,
+                    angle,
+                    left_end,
+                    right_end,
+                    left_joint,
+                    right_joint);
                 DesignShape::Rod {
                     center,
                     length,
@@ -331,12 +324,15 @@ impl FCSerialize for DesignBlock {
                 }
             }
             3 => {
-                let radius = f64::read(starting_from_index, buffer)?;
-                let angle = f64::read(starting_from_index, buffer)?;
-                let spin = WheelDirection::read(starting_from_index, buffer)?;
-                let is_goal = bool::read(starting_from_index, buffer)?;
-                let core_joints = <[RefJoint; 5]>::read(starting_from_index, buffer)?;
-                let optional_joints = Option::<[RefJoint; 4]>::read(starting_from_index, buffer)?;
+                read_multiple!(starting_from_index, buffer, radius,
+                    angle,
+                    spin,
+                    is_goal,
+                    core_joints,
+                    optional_joints);
+                // compile error on type inference if you don't do this
+                let optional_joints: Option<_> = optional_joints;
+
                 if optional_joints.is_some() != (radius > 20.0) {
                     return Err(std::io::Error::new(
                         ErrorKind::InvalidData,
@@ -430,12 +426,18 @@ impl FCSerialize for FrozenDesign {
                 "Only version 1 is supported",
             ));
         }
-        let level_id = i32::read(starting_from_index, buffer)?;
-        let build_area = Area::read(starting_from_index, buffer)?;
-        let goal_area = Area::read(starting_from_index, buffer)?;
-        let joints = Vec::<Joint>::read(starting_from_index, buffer)?;
-        let level_blocks = Vec::<LevelBlock>::read(starting_from_index, buffer)?;
-        let design_blocks = Vec::<DesignBlock>::read(starting_from_index, buffer)?;
+
+        read_multiple!(starting_from_index, buffer, level_id,
+            build_area,
+            goal_area,
+            joints,
+            level_blocks,
+            design_blocks);
+        // compile error on type inference if you don't do this
+        let joints: Vec<Joint> = joints;
+        let level_blocks: Vec<LevelBlock> = level_blocks;
+        let design_blocks: Vec<DesignBlock> = design_blocks;
+
         let start_of_checksum = *starting_from_index;
         let checksum_in_file = u32::read(starting_from_index, buffer)?;
         let checksum_computed = crc32fast::hash(&buffer[start_of_file..start_of_checksum]);
