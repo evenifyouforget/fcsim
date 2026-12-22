@@ -55,6 +55,14 @@ macro_rules! read_multiple {
     }
 }
 
+macro_rules! write_multiple {
+    ( $self:ident, $buffer:expr, $( $x:ident ),* ) => {
+        $(
+            $self.$x.write($buffer)?;
+        )*
+    }
+}
+
 impl_fcserialize_simple!(i32, u32, u16, u8);
 
 impl FCSerialize for f64 {
@@ -103,9 +111,7 @@ impl FCSerialize for Position {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        // TODO can we make this a macro?
-        self.x.write(buffer)?;
-        self.y.write(buffer)?;
+        write_multiple!(self, buffer, x, y);
         Ok(())
     }
 }
