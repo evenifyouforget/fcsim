@@ -1,3 +1,5 @@
+use thiserror::Error;
+
 #[derive(Debug, PartialEq)]
 pub struct Position {
     pub x: f64,
@@ -91,3 +93,37 @@ pub struct FrozenDesign {
     pub level_blocks: Vec<LevelBlock>,
     pub design_blocks: Vec<DesignBlock>,
 }
+
+#[derive(Error, Debug)]
+pub enum FcError {
+    #[error("IO Error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Not enough bytes")]
+    NotEnoughBytes,
+    #[error("f64 must be finite")]
+    F64NotFinite,
+    #[error("bool must be 0 or 1 ({0})")]
+    BoolInvalid(std::num::TryFromIntError),
+    #[error("LevelBlock kind must be <= 3")]
+    LevelBlockKindTooBig,
+    #[error("WheelDirection must be <= 2")]
+    WheelDirectionTooBig,
+    #[error("Vec too large to be written")]
+    VecTooLong,
+    #[error("Constraint violated: (inner.present == 1) == (radius > 20)")]
+    WheelInnerJointConstraintViolated,
+    #[error("DesignBlock kind must be <= 3")]
+    DesignBlockKindTooBig,
+    #[error("Magic bytes do not match FCDS exactly")]
+    MagicBytesDoNotMatch,
+    #[error("Only version 1 is supported")]
+    VersionTooBig,
+    #[error("Computed CRC32 does not match CRC32 at end of file")]
+    Crc32Mismatch,
+    #[error("JointRef index out of range")]
+    JointRefIndexOutOfRange,
+    #[error("Failed to cast u32 to usize")]
+    FailedToCastU32ToUsize,
+}
+
+pub type FcResult<T> = Result<T, FcError>;

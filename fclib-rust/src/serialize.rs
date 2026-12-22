@@ -1,24 +1,20 @@
-use std::io::ErrorKind;
 
 use crate::types::{
     Area, DesignBlock, DesignShape, FrozenDesign, Joint, LevelBlock, LevelShape, Position,
-    RectSize, RefJoint, WheelDirection,
+    RectSize, RefJoint, WheelDirection, FcError, FcResult
 };
 
 // serde won't give us the right data layout, so we'll define it ourselves
 pub trait FCSerialize: Sized {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self>;
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()>;
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self>;
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()>;
 }
 
 macro_rules! read_primitive {
     ( $t:ty, $starting_from_index:expr, $buffer:expr ) => {{
         let t_size = std::mem::size_of::<$t>();
         if *$starting_from_index + t_size > $buffer.len() {
-            return Err(std::io::Error::new(
-                ErrorKind::UnexpectedEof,
-                "Not enough bytes",
-            ));
+            return Err(FcError::NotEnoughBytes);
         }
         let result = <$t>::from_le_bytes(
             $buffer[*$starting_from_index..*$starting_from_index + t_size]
@@ -34,11 +30,11 @@ macro_rules! impl_fcserialize_simple {
     ( $( $t:ty ),* ) => {
         $(
         impl FCSerialize for $t {
-            fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+            fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
                 Ok(read_primitive!($t, starting_from_index, buffer))
             }
 
-            fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+            fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
                 buffer.extend_from_slice(&self.to_le_bytes());
                 Ok(())
             }
@@ -74,106 +70,100 @@ macro_rules! write_multiple_fields {
 impl_fcserialize_simple!(i32, u32, u16, u8);
 
 impl FCSerialize for f64 {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         let result = read_primitive!(f64, starting_from_index, buffer);
         // a general serialization library would not assert this, but .fcd requires finite
         if !result.is_finite() {
-            return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "f64 must be finite",
-            ));
+            return Err(FcError::F64NotFinite);
         }
         Ok(result)
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         buffer.extend_from_slice(&self.to_le_bytes());
         Ok(())
     }
 }
 
 impl FCSerialize for bool {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         let result = match bool::try_from(read_primitive!(u8, starting_from_index, buffer)) {
             Ok(value) => value,
             Err(error) => {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    format!("bool must be 0 or 1 ({error})"),
-                ));
+                return Err(FcError::BoolInvalid(error));
             }
         };
         Ok(result)
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         buffer.push(*self as u8);
         Ok(())
     }
 }
 
 impl FCSerialize for Position {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         read_multiple!(starting_from_index, buffer, x, y);
         Ok(Position { x, y })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         write_multiple_fields!(self, buffer, x, y);
         Ok(())
     }
 }
 
 impl FCSerialize for RectSize {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         read_multiple!(starting_from_index, buffer, width, height);
         Ok(RectSize { width, height })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         write_multiple_fields!(self, buffer, width, height);
         Ok(())
     }
 }
 
 impl FCSerialize for Area {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         read_multiple!(starting_from_index, buffer, center, size);
         Ok(Area { center, size })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         write_multiple_fields!(self, buffer, center, size);
         Ok(())
     }
 }
 
 impl FCSerialize for Joint {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         read_multiple!(starting_from_index, buffer, position);
         Ok(Joint { position })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         write_multiple_fields!(self, buffer, position);
         Ok(())
     }
 }
 
 impl FCSerialize for RefJoint {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         read_multiple!(starting_from_index, buffer, index);
         Ok(RefJoint { index })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         write_multiple_fields!(self, buffer, index);
         Ok(())
     }
 }
 
 impl FCSerialize for LevelBlock {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         read_multiple!(starting_from_index, buffer, kind, center);
         let shape = match kind {
             0 | 1 => {
@@ -186,11 +176,7 @@ impl FCSerialize for LevelBlock {
                 LevelShape::Circle { radius }
             }
             _ => {
-                // TODO use thiserror to save 1 line of code
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "LevelBlock kind must be <= 3",
-                ));
+                return Err(FcError::LevelBlockKindTooBig);
             }
         };
         Ok(LevelBlock {
@@ -200,7 +186,7 @@ impl FCSerialize for LevelBlock {
         })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         write_multiple_fields!(self, buffer, kind, center);
         match &self.shape {
             LevelShape::Rect { size, angle } => {
@@ -215,23 +201,20 @@ impl FCSerialize for LevelBlock {
 }
 
 impl FCSerialize for WheelDirection {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         let spin = u8::read(starting_from_index, buffer)?;
         let result = match spin {
             0 => WheelDirection::Neutral,
             1 => WheelDirection::Clockwise,
             2 => WheelDirection::Counterclockwise,
             _ => {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "WheelDirection must be <= 2",
-                ));
+                return Err(FcError::WheelDirectionTooBig);
             }
         };
         Ok(result)
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         let spin = *self as u8;
         spin.write(buffer)?;
         Ok(())
@@ -239,13 +222,13 @@ impl FCSerialize for WheelDirection {
 }
 
 impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         // std version: https://doc.rust-lang.org/std/array/fn.try_from_fn.html
         // not equivalent - try_array_init exits early. fine either way in this use case
         array_init::try_array_init(|_| T::read(starting_from_index, buffer))
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         for element in self {
             element.write(buffer)?;
         }
@@ -254,21 +237,18 @@ impl<T: FCSerialize, const N: usize> FCSerialize for [T; N] {
 }
 
 impl<T: FCSerialize> FCSerialize for Vec<T> {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         let num_elements = u32::read(starting_from_index, buffer)?;
         (0..num_elements)
             .map(|_| T::read(starting_from_index, buffer))
             .collect()
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         if let Ok(num_elements) = u32::try_from(self.len()) {
             num_elements.write(buffer)?;
         } else {
-            return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "Vec too large to be written",
-            ));
+            return Err(FcError::VecTooLong);
         }
         for element in self {
             element.write(buffer)?;
@@ -278,7 +258,7 @@ impl<T: FCSerialize> FCSerialize for Vec<T> {
 }
 
 impl<T: FCSerialize> FCSerialize for Option<T> {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         let is_some = bool::read(starting_from_index, buffer)?;
         Ok(if is_some {
             let inner = T::read(starting_from_index, buffer)?;
@@ -288,7 +268,7 @@ impl<T: FCSerialize> FCSerialize for Option<T> {
         })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         match self {
             Some(inner) => {
                 true.write(buffer)?;
@@ -303,7 +283,7 @@ impl<T: FCSerialize> FCSerialize for Option<T> {
 }
 
 impl FCSerialize for DesignBlock {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         read_multiple!(starting_from_index, buffer, kind);
         let shape = match kind {
             0 => {
@@ -352,10 +332,7 @@ impl FCSerialize for DesignBlock {
                 let optional_joints: Option<_> = optional_joints;
 
                 if optional_joints.is_some() != (radius > 20.0) {
-                    return Err(std::io::Error::new(
-                        ErrorKind::InvalidData,
-                        "Constraint violated: (inner.present == 1) == (radius > 20)",
-                    ));
+                    return Err(FcError::WheelInnerJointConstraintViolated);
                 }
                 DesignShape::Wheel {
                     radius,
@@ -367,16 +344,13 @@ impl FCSerialize for DesignBlock {
                 }
             }
             _ => {
-                return Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "DesignBlock kind must be <= 3",
-                ));
+                return Err(FcError::DesignBlockKindTooBig);
             }
         };
         Ok(DesignBlock { kind, shape })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         self.kind.write(buffer)?;
         match &self.shape {
             DesignShape::GoalRect {
@@ -431,21 +405,15 @@ impl FCSerialize for DesignBlock {
 }
 
 impl FCSerialize for FrozenDesign {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
         let start_of_file = *starting_from_index;
         let magic = <[u8; 4]>::read(starting_from_index, buffer)?;
         if magic != MAGIC {
-            return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "Magic bytes do not match FCDS exactly",
-            ));
+            return Err(FcError::MagicBytesDoNotMatch);
         }
         let version = u16::read(starting_from_index, buffer)?;
         if version != 1 {
-            return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "Only version 1 is supported",
-            ));
+            return Err(FcError::VersionTooBig);
         }
 
         read_multiple!(
@@ -467,10 +435,7 @@ impl FCSerialize for FrozenDesign {
         let checksum_in_file = u32::read(starting_from_index, buffer)?;
         let checksum_computed = crc32fast::hash(&buffer[start_of_file..start_of_checksum]);
         if checksum_in_file != checksum_computed {
-            return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "Computed CRC32 does not match CRC32 at end of file",
-            ));
+            return Err(FcError::Crc32Mismatch);
         }
         // joint checks
         // repeating the same check code 3 times is ugly,
@@ -483,17 +448,11 @@ impl FCSerialize for FrozenDesign {
         let joint_to_index = move |joint: &RefJoint| {
             if let Ok(index) = usize::try_from(joint.index) {
                 if index >= joints_len {
-                    return Err(std::io::Error::new(
-                        ErrorKind::InvalidData,
-                        "JointRef index out of range",
-                    ));
+                    return Err(FcError::JointRefIndexOutOfRange);
                 }
                 Ok(index)
             } else {
-                Err(std::io::Error::new(
-                    ErrorKind::InvalidData,
-                    "Failed to cast u32 to usize",
-                ))
+                Err(FcError::FailedToCastU32ToUsize)
             }
         };
 
@@ -544,7 +503,7 @@ impl FCSerialize for FrozenDesign {
         })
     }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
         MAGIC.write(buffer)?;
         let version: u16 = 1;
         version.write(buffer)?;
