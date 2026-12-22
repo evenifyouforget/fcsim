@@ -56,10 +56,18 @@ macro_rules! read_multiple {
 }
 
 macro_rules! write_multiple {
-    ( $self:ident, $buffer:expr, $( $x:ident ),* ) => {
+    ( $buffer:expr, $( $x:expr ),* ) => {
         $(
-            $self.$x.write($buffer)?;
+            $x.write($buffer)?;
         )*
+    }
+}
+
+macro_rules! write_multiple_fields {
+    ( $self:ident, $buffer:expr, $( $x:ident ),* ) => {
+        write_multiple!($buffer, $(
+            $self.$x
+        ),*);
     }
 }
 
@@ -111,7 +119,7 @@ impl FCSerialize for Position {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        write_multiple!(self, buffer, x, y);
+        write_multiple_fields!(self, buffer, x, y);
         Ok(())
     }
 }
@@ -123,8 +131,7 @@ impl FCSerialize for RectSize {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        self.width.write(buffer)?;
-        self.height.write(buffer)?;
+        write_multiple_fields!(self, buffer, width, height);
         Ok(())
     }
 }
@@ -136,8 +143,7 @@ impl FCSerialize for Area {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        self.center.write(buffer)?;
-        self.size.write(buffer)?;
+        write_multiple_fields!(self, buffer, center, size);
         Ok(())
     }
 }
@@ -149,7 +155,7 @@ impl FCSerialize for Joint {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        self.position.write(buffer)?;
+        write_multiple_fields!(self, buffer, position);
         Ok(())
     }
 }
@@ -161,7 +167,7 @@ impl FCSerialize for RefJoint {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        self.index.write(buffer)?;
+        write_multiple_fields!(self, buffer, index);
         Ok(())
     }
 }
@@ -195,15 +201,13 @@ impl FCSerialize for LevelBlock {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        self.kind.write(buffer)?;
-        self.center.write(buffer)?;
+        write_multiple_fields!(self, buffer, kind, center);
         match &self.shape {
             LevelShape::Rect { size, angle } => {
-                size.write(buffer)?;
-                angle.write(buffer)?;
+                write_multiple!(buffer, size, angle);
             }
             LevelShape::Circle { radius } => {
-                radius.write(buffer)?;
+                write_multiple!(buffer, radius);
             }
         }
         Ok(())
@@ -381,10 +385,10 @@ impl FCSerialize for DesignBlock {
                 angle,
                 joints,
             } => {
-                center.write(buffer)?;
-                size.write(buffer)?;
-                angle.write(buffer)?;
-                joints.write(buffer)?;
+                write_multiple!(buffer, center,
+                size,
+                angle,
+                joints);
             }
             DesignShape::Rod {
                 center,
@@ -395,13 +399,13 @@ impl FCSerialize for DesignBlock {
                 left_joint,
                 right_joint,
             } => {
-                center.write(buffer)?;
-                length.write(buffer)?;
-                angle.write(buffer)?;
-                left_end.write(buffer)?;
-                right_end.write(buffer)?;
-                left_joint.write(buffer)?;
-                right_joint.write(buffer)?;
+                write_multiple!(buffer, center,
+                length,
+                angle,
+                left_end,
+                right_end,
+                left_joint,
+                right_joint);
             }
             DesignShape::Wheel {
                 radius,
@@ -411,12 +415,12 @@ impl FCSerialize for DesignBlock {
                 core_joints,
                 optional_joints,
             } => {
-                radius.write(buffer)?;
-                angle.write(buffer)?;
-                spin.write(buffer)?;
-                is_goal.write(buffer)?;
-                core_joints.write(buffer)?;
-                optional_joints.write(buffer)?;
+                write_multiple!(buffer, radius,
+                angle,
+                spin,
+                is_goal,
+                core_joints,
+                optional_joints);
             }
         }
         Ok(())
@@ -541,12 +545,12 @@ impl FCSerialize for FrozenDesign {
         MAGIC.write(buffer)?;
         let version: u16 = 1;
         version.write(buffer)?;
-        self.level_id.write(buffer)?;
-        self.build_area.write(buffer)?;
-        self.goal_area.write(buffer)?;
-        self.joints.write(buffer)?;
-        self.level_blocks.write(buffer)?;
-        self.design_blocks.write(buffer)?;
+        write_multiple_fields!(self, buffer, level_id,
+            build_area,
+            goal_area,
+            joints,
+            level_blocks,
+            design_blocks);
         let checksum = crc32fast::hash(&buffer[..]);
         checksum.write(buffer)?;
         Ok(())
