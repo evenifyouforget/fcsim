@@ -34,6 +34,7 @@ source .venv/bin/activate
 
 ```sh
 prek run --all-files
+(cd fclib-rust && cargo fmt && cargo clippy --fix)
 ```
 
 This may cause some files to change.
