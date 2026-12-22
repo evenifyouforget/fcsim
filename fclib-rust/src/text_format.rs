@@ -1,12 +1,11 @@
 use crate::types::{Area, Position, RectSize, RefJoint, WheelDirection};
 
 pub trait FCTextFormat {
-    // TODO change to use Write
-    fn to_fc_text(&self) -> String;
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()>;
 }
 
 impl FCTextFormat for f64 {
-    fn to_fc_text(&self) -> String {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
         let as_bytes = self.to_le_bytes();
         let as_int = u64::from_le_bytes(as_bytes);
         format!("{as_int:016x}")
@@ -14,7 +13,7 @@ impl FCTextFormat for f64 {
 }
 
 impl FCTextFormat for Position {
-    fn to_fc_text(&self) -> String {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
         let x = self.x.to_fc_text();
         let y = self.y.to_fc_text();
         format!("{x} {y}")
@@ -22,7 +21,7 @@ impl FCTextFormat for Position {
 }
 
 impl FCTextFormat for RectSize {
-    fn to_fc_text(&self) -> String {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
         let width = self.width.to_fc_text();
         let height = self.height.to_fc_text();
         format!("{width} {height}")
@@ -30,7 +29,7 @@ impl FCTextFormat for RectSize {
 }
 
 impl FCTextFormat for Area {
-    fn to_fc_text(&self) -> String {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
         let center = self.center.to_fc_text();
         let size = self.size.to_fc_text();
         format!("{center} {size}")
@@ -38,14 +37,14 @@ impl FCTextFormat for Area {
 }
 
 impl FCTextFormat for RefJoint {
-    fn to_fc_text(&self) -> String {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
         let index = self.index;
         format!("{index}")
     }
 }
 
 impl<T: FCTextFormat, const N: usize> FCTextFormat for [T; N] {
-    fn to_fc_text(&self) -> String {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
         if N == 0 {
             return "".to_string();
         }
@@ -59,7 +58,7 @@ impl<T: FCTextFormat, const N: usize> FCTextFormat for [T; N] {
 }
 
 impl FCTextFormat for WheelDirection {
-    fn to_fc_text(&self) -> String {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
         format!(
             "{}",
             match self {
@@ -72,7 +71,7 @@ impl FCTextFormat for WheelDirection {
 }
 
 impl<T: FCTextFormat> FCTextFormat for Option<T> {
-    fn to_fc_text(&self) -> String {
+    fn to_fc_text <W: Write> (&self, writer: &mut W) -> std::io::Result<()> {
         match self {
             Some(value) => value.to_fc_text(),
             None => "-".to_string(),
