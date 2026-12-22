@@ -86,7 +86,11 @@ impl FCSerialize for f64 {
 
 impl FCSerialize for bool {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
-        Ok(bool::try_from(read_primitive!(u8, starting_from_index, buffer))?)
+        Ok(bool::try_from(read_primitive!(
+            u8,
+            starting_from_index,
+            buffer
+        ))?)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
@@ -437,10 +441,10 @@ impl FCSerialize for FrozenDesign {
 
         let joint_to_index = move |joint: &RefJoint| {
             let index = usize::try_from(joint.index)?;
-                if index >= joints_len {
-                    return Err(FcError::JointRefIndexOutOfRange);
-                }
-                Ok(index)
+            if index >= joints_len {
+                return Err(FcError::JointRefIndexOutOfRange);
+            }
+            Ok(index)
         };
 
         for block in &design_blocks {
