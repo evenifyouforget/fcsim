@@ -51,7 +51,7 @@ fn main() {
     }
     assert_eq!(&fcd_raw_out, &fcd_raw_in);
     // print text format
-    if let Err(err) = print_design(design) {
+    if let Err(err) = design.to_fc_text(&mut std::io::stdout()) {
         eprintln!("Failed to print text form of design: {err}");
         std::process::exit(exitcode::SOFTWARE);
     }
