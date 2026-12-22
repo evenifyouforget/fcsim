@@ -53,17 +53,17 @@ macro_rules! impl_fcserialize_simple {
     ( $( $t:ty ),* ) => {
         $(
         impl FCSerialize for $t {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        Ok(read_primitive!($t, starting_from_index, buffer))
-    }
+            fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+                Ok(read_primitive!($t, starting_from_index, buffer))
+            }
 
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        buffer.extend_from_slice(&self.to_le_bytes());
-        Ok(())
-    }
-}
+            fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+                buffer.extend_from_slice(&self.to_le_bytes());
+                Ok(())
+            }
+        }
         )*
-}
+    }
 }
 
 impl_fcserialize_simple!(i32, u32, u16, u8);
