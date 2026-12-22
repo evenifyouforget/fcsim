@@ -91,7 +91,7 @@ impl FCTextFormat for FrozenDesign {
         }
         writeln!(writer, "level_blocks {}", self.level_blocks.len())?;
         for (index, block) in self.level_blocks.iter().enumerate() {
-            write!(writer, "level_block {} {} ", index, block.kind);
+            write!(writer, "level_block {} {} ", index, block.kind)?;
             block.center.to_fc_text(writer)?;
             write!(writer, " ")?;
             match &block.shape {
@@ -115,7 +115,7 @@ impl FCTextFormat for FrozenDesign {
                     angle,
                     joints,
                 } => {
-                    write!(writer, "goal_box {} ", index,);
+                    write!(writer, "goal_box {} ", index,)?;
                     center.to_fc_text(writer)?;
                     write!(writer, " ")?;
                     size.to_fc_text(writer)?;
@@ -135,7 +135,7 @@ impl FCTextFormat for FrozenDesign {
                     right_joint,
                 } => {
                     let thickness = if block.kind == 1 { 8 } else { 4 };
-                    write!(writer, "rod {} {} ", index, thickness);
+                    write!(writer, "rod {} {} ", index, thickness)?;
                     center.to_fc_text(writer)?;
                     write!(writer, " ")?;
                     length.to_fc_text(writer)?;
@@ -159,7 +159,7 @@ impl FCTextFormat for FrozenDesign {
                     core_joints,
                     optional_joints,
                 } => {
-                    write!(writer, "wheel {} ", index,);
+                    write!(writer, "wheel {} ", index,)?;
                     radius.to_fc_text(writer)?;
                     write!(writer, " ")?;
                     angle.to_fc_text(writer)?;
