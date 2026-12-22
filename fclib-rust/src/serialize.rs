@@ -47,6 +47,14 @@ macro_rules! impl_fcserialize_simple {
     }
 }
 
+macro_rules! read_multiple {
+    ( $starting_from_index:expr, $buffer:expr, $( $x:ident ),* ) => {
+        $(
+            let $x = FCSerialize::read($starting_from_index, $buffer)?;
+        )*
+    }
+}
+
 impl_fcserialize_simple!(i32, u32, u16, u8);
 
 impl FCSerialize for f64 {
@@ -90,8 +98,7 @@ impl FCSerialize for bool {
 
 impl FCSerialize for Position {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        // TODO can we make this a macro?
-        let x = f64::read(starting_from_index, buffer)?;
+        read_multiple!(starting_from_index, buffer, x);
         let y = f64::read(starting_from_index, buffer)?;
         Ok(Position { x, y })
     }
