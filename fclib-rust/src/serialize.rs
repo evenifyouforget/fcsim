@@ -30,25 +30,6 @@ macro_rules! read_primitive {
     }};
 }
 
-impl FCSerialize for f64 {
-    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
-        let result = read_primitive!(f64, starting_from_index, buffer);
-        // a general serialization library would not assert this, but .fcd requires finite
-        if !result.is_finite() {
-            return Err(std::io::Error::new(
-                ErrorKind::InvalidData,
-                "f64 must be finite",
-            ));
-        }
-        Ok(result)
-    }
-
-    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        buffer.extend_from_slice(&self.to_le_bytes());
-        Ok(())
-    }
-}
-
 macro_rules! impl_fcserialize_simple {
     ( $( $t:ty ),* ) => {
         $(
@@ -67,6 +48,25 @@ macro_rules! impl_fcserialize_simple {
 }
 
 impl_fcserialize_simple!(i32, u32, u16, u8);
+
+impl FCSerialize for f64 {
+    fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
+        let result = read_primitive!(f64, starting_from_index, buffer);
+        // a general serialization library would not assert this, but .fcd requires finite
+        if !result.is_finite() {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "f64 must be finite",
+            ));
+        }
+        Ok(result)
+    }
+
+    fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+        buffer.extend_from_slice(&self.to_le_bytes());
+        Ok(())
+    }
+}
 
 impl FCSerialize for bool {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> std::io::Result<Self> {
