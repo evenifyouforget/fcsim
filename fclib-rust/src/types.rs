@@ -102,14 +102,12 @@ pub enum FcError {
     NotEnoughBytes,
     #[error("f64 must be finite")]
     F64NotFinite,
-    #[error("bool must be 0 or 1 ({0})")]
-    BoolInvalid(std::num::TryFromIntError),
+    #[error("{0}")]
+    IntCastOutOfRange(#[from] std::num::TryFromIntError),
     #[error("LevelBlock kind must be <= 3")]
     LevelBlockKindTooBig,
     #[error("WheelDirection must be <= 2")]
     WheelDirectionTooBig,
-    #[error("Vec too large to be written")]
-    VecTooLong,
     #[error("Constraint violated: (inner.present == 1) == (radius > 20)")]
     WheelInnerJointConstraintViolated,
     #[error("DesignBlock kind must be <= 3")]
@@ -122,8 +120,6 @@ pub enum FcError {
     Crc32Mismatch,
     #[error("JointRef index out of range")]
     JointRefIndexOutOfRange,
-    #[error("Failed to cast u32 to usize")]
-    FailedToCastU32ToUsize,
 }
 
 pub type FcResult<T> = Result<T, FcError>;

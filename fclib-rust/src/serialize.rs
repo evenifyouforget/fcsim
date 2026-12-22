@@ -86,13 +86,7 @@ impl FCSerialize for f64 {
 
 impl FCSerialize for bool {
     fn read(starting_from_index: &mut usize, buffer: &[u8]) -> FcResult<Self> {
-        let result = match bool::try_from(read_primitive!(u8, starting_from_index, buffer)) {
-            Ok(value) => value,
-            Err(error) => {
-                return Err(FcError::BoolInvalid(error));
-            }
-        };
-        Ok(result)
+        Ok(bool::try_from(read_primitive!(u8, starting_from_index, buffer))?)
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
@@ -244,11 +238,8 @@ impl<T: FCSerialize> FCSerialize for Vec<T> {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
-        if let Ok(num_elements) = u32::try_from(self.len()) {
-            num_elements.write(buffer)?;
-        } else {
-            return Err(FcError::VecTooLong);
-        }
+        let num_elements = u32::try_from(self.len())?;
+        num_elements.write(buffer)?;
         for element in self {
             element.write(buffer)?;
         }
@@ -445,14 +436,11 @@ impl FCSerialize for FrozenDesign {
         let mut joint_owned = vec![0; joints_len];
 
         let joint_to_index = move |joint: &RefJoint| {
-            if let Ok(index) = usize::try_from(joint.index) {
+            let index = usize::try_from(joint.index)?;
                 if index >= joints_len {
                     return Err(FcError::JointRefIndexOutOfRange);
                 }
                 Ok(index)
-            } else {
-                Err(FcError::FailedToCastU32ToUsize)
-            }
         };
 
         for block in &design_blocks {
