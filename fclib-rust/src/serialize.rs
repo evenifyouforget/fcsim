@@ -290,11 +290,7 @@ impl FCSerialize for WheelDirection {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> std::io::Result<()> {
-        let spin: u8 = match self {
-            WheelDirection::Neutral => 0,
-            WheelDirection::Clockwise => 1,
-            WheelDirection::Counterclockwise => 2,
-        };
+        let spin = *self as u8;
         spin.write(buffer)?;
         Ok(())
     }

@@ -41,11 +41,11 @@ pub struct LevelBlock {
     pub shape: LevelShape,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Copy, Clone)]
 pub enum WheelDirection {
-    Neutral,
-    Clockwise,
-    Counterclockwise,
+    Neutral = 0,
+    Clockwise = 1,
+    Counterclockwise = 2,
 }
 
 #[derive(Debug, PartialEq)]

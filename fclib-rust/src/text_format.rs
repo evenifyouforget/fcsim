@@ -63,11 +63,7 @@ impl FCTextFormat for WheelDirection {
         write!(
             writer,
             "{}",
-            match self {
-                WheelDirection::Neutral => 0,
-                WheelDirection::Clockwise => 1,
-                WheelDirection::Counterclockwise => 2,
-            }
+            *self as u8
         )
     }
 }
