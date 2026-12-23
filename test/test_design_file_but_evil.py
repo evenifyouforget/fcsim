@@ -590,7 +590,7 @@ def rust_agree(tmp_path, fcd: Path):
         assert r.returncode == RUST_DATAERR, r.stderr
 
 # not hard enough? try more seeds
-@pytest.mark.parametrize("seed", range(100))
+@pytest.mark.parametrize("seed", range(10**5, 10**5 * 2))
 def test_fcd_c_vs_rust_evil_fuzzer(tmp_path, seed: int):
     fcd_path = tmp_path / f'{seed}.fcd'
     rng = EasyRandom(seed)

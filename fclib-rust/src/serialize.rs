@@ -482,8 +482,18 @@ impl FCSerialize for FrozenDesign {
                 }
             }
         }
-        // TODO check joints constraint
-        // and yet pytest already passes without this. :(
+        // joint constraint check: every joint is used
+        for is_joint_used in joint_used {
+            if !is_joint_used {
+                return Err(FcError::JointWasNotUsed);
+            }
+        }
+        // joint constraint check: every joint is owned at most once
+        for joint_owned_times in joint_owned {
+            if joint_owned_times > 1 {
+                return Err(FcError::JointOwnedMultipleTimes)
+            }
+        }
         Ok(FrozenDesign {
             level_id,
             build_area,
