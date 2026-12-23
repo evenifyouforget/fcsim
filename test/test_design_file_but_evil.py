@@ -6,6 +6,7 @@ import abc
 import functools
 import importlib.util
 import math
+import os
 import random
 import struct
 import subprocess
@@ -18,7 +19,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
-TOOL = ROOT / "fcd_tool"
+TOOL = Path(os.environ.get("FCD_TOOL", ROOT / "fcd_tool"))
 TOOL_ASAN = ROOT / "fcd_tool_asan"
 REF = ROOT / "test" / "fcd_ref.py"
 XML_DESIGNS = sorted((ROOT / "test" / "designs").glob("*.xml"))
@@ -48,19 +49,40 @@ def run(args, binary=TOOL):
 
 
 def run_ref(args):
+    cov_data = os.environ.get("FCD_PY_COV_DATA")
+    if cov_data:
+        cmd = [
+            sys.executable,
+            "-m",
+            "coverage",
+            "run",
+            "--branch",
+            "--parallel-mode",
+            f"--data-file={cov_data}",
+            str(REF),
+        ]
+    else:
+        cmd = [sys.executable, "-I", str(REF)]
     return subprocess.run(
-        [sys.executable, "-I", str(REF)] + [str(a) for a in args],
+        cmd + [str(a) for a in args],
         capture_output=True,
         text=True,
     )
 
 
 def run_rust(args, stdin):
+    override = os.environ.get("FCD_RUST_BIN")
+    if override:
+        cmd = [str(Path(override).resolve())] + [str(a) for a in args]
+        cwd = None
+    else:
+        cmd = RUST_BIN_ARGS + [str(a) for a in args]
+        cwd = RUST_BIN_DIR
     return subprocess.run(
-        RUST_BIN_ARGS + [str(a) for a in args],
+        cmd,
         stdin=stdin,
         capture_output=True,
-        cwd=RUST_BIN_DIR,
+        cwd=cwd,
     )
 
 

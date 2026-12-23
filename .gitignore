@@ -6,6 +6,7 @@ run_single_design_fsin_emu
 run_single_design_xml
 fcd_tool
 fcd_tool_asan
+fcd_tool_cov
 /fcsim*
 html/fcsim.wasm
 stl_test
@@ -13,6 +14,7 @@ stl_test_asan
 stl_test_msan
 stl_test_cov
 arena_test_asan
+arena_test_cov
 coverage_profiles/
 coverage_html/
 *.profraw

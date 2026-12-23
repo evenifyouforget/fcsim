@@ -396,6 +396,17 @@ cov_env = base_env.Clone(
 )
 cov_env.VariantDir("build/cov", ".", False)
 
+fcd_cov_env = base_env.Clone(
+    CC="clang",
+    CXX="clang++",
+    CCFLAGS=common_ccflags + cov_ccflags,
+    CPPPATH=common_include,
+    CPPDEFINES=run_single_defines,
+    LINKFLAGS=cov_linkflags,
+    LIBS=libs,
+)
+fcd_cov_env.VariantDir("build/fcd_cov/", ".", True)
+
 wasm_env = base_env.Clone(
     CCFLAGS=common_ccflags + wasm_ccflags,
     CPPPATH=common_include + wasm_include,
@@ -465,6 +476,10 @@ build_with_variant(
     fcd_tool_sources_all,
     target="fcd_tool_asan",
 )
+fcd_cov_env.Program(
+    target="fcd_tool_cov",
+    source=["build/fcd_cov/" + f for f in fcd_tool_sources_all],
+)
 build_with_variant(asan_env, "build/asan/", test_sources_all, target="stl_test_asan")
 build_with_variant(msan_env, "build/msan/", test_sources_all, target="stl_test_msan")
 build_with_variant(cov_env, "build/cov/", test_sources_all, target="stl_test_cov")
@@ -473,6 +488,10 @@ build_with_variant(
     "build/arena_asan/",
     arena_test_sources_all,
     target="arena_test_asan",
+)
+fcd_cov_env.Program(
+    target="arena_test_cov",
+    source=["build/fcd_cov/" + f for f in arena_test_sources_all],
 )
 build_with_variant(wasm_env, "build/wasm/", wasm_sources_all, target="html/fcsim.wasm")
 
