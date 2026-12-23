@@ -39,6 +39,12 @@ prek run --all-files
 
 This may cause some files to change.
 
+Lazy dev's one-liner:
+
+```sh
+(git add -A;git commit -m "uncommitted work";uvx prek run --all-files;git add -A;git commit -m "uvx prek run --all-files";cd fclib-rust;cargo fmt;git add .;git commit -m "cargo fmt";cargo clippy --fix;git add .;git commit -m "cargo clippy --fix")
+```
+
 ## Actual build
 
 Build everything:
