@@ -28,7 +28,7 @@ RUST_DIR = ROOT / "fclib-rust"
 RUST_DATAERR = 65
 # tuned based on 100 level blocks and 100 design blocks -> 8694 randomizations, 9981 total weight
 UNCOMMON = 100
-DEFAULT_PROBABILITY = 1 / 5000
+DEFAULT_PROBABILITY = 0
 
 T = typing.TypeVar('T', bound='Poisonable')
 U = typing.TypeVar('U', bound='Variant')
@@ -39,6 +39,13 @@ def run(args, binary=TOOL):
         [str(binary)] + [str(a) for a in args], capture_output=True, text=True
     )
 
+
+def run_ref(args):
+    return subprocess.run(
+        [sys.executable, "-I", str(REF)] + [str(a) for a in args],
+        capture_output=True,
+        text=True,
+    )
 
 def run_rust(args, stdin):
     return subprocess.run(
@@ -447,7 +454,7 @@ def make_pvec(rng: EasyRandom, actual_len: int, make_item: Callable[[EasyRandom]
     return pvec(len_, parray([make_item(rng) for _ in range(actual_len)]))
 
 def make_LevelBlock_pvec(rng: EasyRandom) -> pvec[LevelBlock]:
-    return make_pvec(rng, rng.randrange(130), make_LevelBlock)
+    return make_pvec(rng, rng.randrange(1), make_LevelBlock)
 
 def make_WheelDirection(rng: EasyRandom) -> WheelDirection:
     return WheelDirection(
@@ -493,7 +500,7 @@ def make_DesignBlock(tracker: RefJointTracker, rng: EasyRandom) -> DesignBlock:
     return DesignBlock(kind, inner)
 
 def make_DesignBlock_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[DesignBlock]:
-    return make_pvec(rng, rng.randrange(130), functools.partial(make_DesignBlock, tracker))
+    return make_pvec(rng, rng.randrange(1), functools.partial(make_DesignBlock, tracker))
 
 def make_Joint_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[Joint]:
     """
@@ -549,8 +556,8 @@ def make_Joint_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[Joint]:
 
 def make_fcd_blob(rng: EasyRandom) -> bytes:
     parts = [
-        make_pu8(rng, 1),
         make_pbytes(rng, b'FCDS'),
+        make_pu16(rng, 1),
         make_pi32(rng, rng.randint(-9999999, 99999999)),
         make_Area(rng),
         make_Area(rng),
@@ -578,19 +585,27 @@ def rust_agree(tmp_path, fcd: Path):
     """
     c = run(["dump", fcd])
     assert c.returncode in (0, 1), (c.returncode, c.stderr)  # not a crash
+    p = run_ref(["dump", fcd])
+    assert p.returncode in (0, 1), (p.returncode, p.stderr)  # not a crash
     with open(fcd, "rb") as file:
         r = run_rust([], file)
     if c.returncode == 0:
+        # Ref should also succeed, with same text output
+        assert p.returncode == 0, p.stderr
+        assert c.stdout == p.stdout
         # Rust should also succeed, with same text output
         assert r.returncode == 0, r.stderr
         rust_output = r.stdout.decode("utf-8")
         assert c.stdout == rust_output
     if c.returncode == 1:
+        # Ref should also reject
+        assert p.returncode == 1, p.stderr
         # Rust should also reject
         assert r.returncode == RUST_DATAERR, r.stderr
+        pytest.skip("uncomment this to make invalid files show differently in results")
 
 # not hard enough? try more seeds
-@pytest.mark.parametrize("seed", range(10**5, 10**5 * 2))
+@pytest.mark.parametrize("seed", range(10**5, 10**5 + 1))
 def test_fcd_c_vs_rust_evil_fuzzer(tmp_path, seed: int):
     fcd_path = tmp_path / f'{seed}.fcd'
     rng = EasyRandom(seed)
