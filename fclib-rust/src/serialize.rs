@@ -491,7 +491,7 @@ impl FCSerialize for FrozenDesign {
         // joint constraint check: every joint is owned at most once
         for joint_owned_times in joint_owned {
             if joint_owned_times > 1 {
-                return Err(FcError::JointOwnedMultipleTimes)
+                return Err(FcError::JointOwnedMultipleTimes);
             }
         }
         Ok(FrozenDesign {
