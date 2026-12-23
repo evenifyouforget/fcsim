@@ -286,9 +286,9 @@ class FrozenDesign(Poisonable):
         level_id: pi32,
         build_area: Area,
         goal_area: Area,
-        joints: Vec[Joint],
-        level_blocks: Vec[LevelBlock],
-        design_blocks: Vec[DesignBlock],
+        joints: pvec[Joint],
+        level_blocks: pvec[LevelBlock],
+        design_blocks: pvec[DesignBlock],
         crc: pbytes,
     ):
         Poisonable.__init__(self, None)
