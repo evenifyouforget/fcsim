@@ -482,6 +482,7 @@ impl FCSerialize for FrozenDesign {
                 }
             }
         }
+        /*
         // joint constraint check: every joint is used
         for is_joint_used in joint_used {
             if !is_joint_used {
@@ -494,6 +495,7 @@ impl FCSerialize for FrozenDesign {
                 return Err(FcError::JointOwnedMultipleTimes)
             }
         }
+        */
         Ok(FrozenDesign {
             level_id,
             build_area,

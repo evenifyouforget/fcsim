@@ -27,8 +27,9 @@ RUST_ARGS = ["cargo", "run"]
 RUST_DIR = ROOT / "fclib-rust"
 RUST_DATAERR = 65
 # tuned based on 100 level blocks and 100 design blocks -> 8694 randomizations, 9981 total weight
+# this should make about half the designs invalid
 UNCOMMON = 100
-DEFAULT_PROBABILITY = 0
+DEFAULT_PROBABILITY = 1 / 3000
 
 T = typing.TypeVar('T', bound='Poisonable')
 U = typing.TypeVar('U', bound='Variant')
@@ -602,10 +603,19 @@ def rust_agree(tmp_path, fcd: Path):
         assert p.returncode == 1, p.stderr
         # Rust should also reject
         assert r.returncode == RUST_DATAERR, r.stderr
-        pytest.skip("uncomment this to make invalid files show differently in results")
+        #pytest.skip("uncomment this to make invalid files show differently in results")
+
+@pytest.mark.parametrize("seed", range(100))
+def test_rng_is_consistent(seed):
+    rng_1 = EasyRandom(seed)
+    rng_2 = EasyRandom(seed)
+    fcd_blob_1 = make_fcd_blob(rng_1)
+    fcd_blob_2 = make_fcd_blob(rng_2)
+    assert fcd_blob_1 == fcd_blob_2
+    assert rng_1.randbytes(100) == rng_2.randbytes(100)
 
 # not hard enough? try more seeds
-@pytest.mark.parametrize("seed", range(10**5, 10**5 + 1))
+@pytest.mark.parametrize("seed", range(10**5, 10**5 + 100))
 def test_fcd_c_vs_rust_evil_fuzzer(tmp_path, seed: int):
     fcd_path = tmp_path / f'{seed}.fcd'
     rng = EasyRandom(seed)
