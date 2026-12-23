@@ -126,13 +126,6 @@ static bool put_ref(struct writer *w, const struct joint_index *ji,
   return true;
 }
 
-static unsigned level_kind(const struct block *b) {
-  bool is_static = b->material == &static_env_material;
-  if (b->shape.type == SHAPE_RECT)
-    return is_static ? 0 : 1;
-  return is_static ? 2 : 3;
-}
-
 uint8_t *design_to_fcd(struct design *design, size_t *len,
                        char err[FCD_ERR_MAX]) {
   struct writer w = {NULL, 0, 0, false};
@@ -164,17 +157,30 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
 
   put_u32(&w, (uint32_t)list_count(&design->level_blocks));
   for (struct block *b = design->level_blocks.head; b; b = b->next) {
-    put_u8(&w, level_kind(b));
-    if (b->shape.type == SHAPE_RECT) {
+    if (b->material != &static_env_material &&
+        b->material != &dynamic_env_material) {
+      set_err(err, "a level block has an unknown material");
+      goto fail;
+    }
+    bool is_static = b->material == &static_env_material;
+    switch (b->shape.type) {
+    case SHAPE_RECT:
+      put_u8(&w, is_static ? 0 : 1);
       put_f64(&w, b->shape.rect.x);
       put_f64(&w, b->shape.rect.y);
       put_f64(&w, b->shape.rect.w);
       put_f64(&w, b->shape.rect.h);
       put_f64(&w, b->shape.rect.angle);
-    } else {
+      break;
+    case SHAPE_CIRC:
+      put_u8(&w, is_static ? 2 : 3);
       put_f64(&w, b->shape.circ.x);
       put_f64(&w, b->shape.circ.y);
       put_f64(&w, b->shape.circ.radius);
+      break;
+    default:
+      set_err(err, "a level block has an unknown shape");
+      goto fail;
     }
   }
 
@@ -236,7 +242,14 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
       for (int k = 0; k < 4; k++)
         if (!put_ref(&w, &ji, s->wheel.spokes[k], err))
           goto fail;
-      if (s->wheel.inner[0]) {
+      bool has_inner = s->wheel.inner[0] != NULL;
+      for (int k = 1; k < 4; k++) {
+        if ((s->wheel.inner[k] != NULL) != has_inner) {
+          set_err(err, "a wheel has partially missing inner joints");
+          goto fail;
+        }
+      }
+      if (has_inner) {
         put_u8(&w, 1);
         for (int k = 0; k < 4; k++)
           if (!put_ref(&w, &ji, s->wheel.inner[k], err))
@@ -252,7 +265,8 @@ uint8_t *design_to_fcd(struct design *design, size_t *len,
     }
   }
 
-  put_u32(&w, crc32_zlib(w.mem, w.len));
+  if (!w.failed)
+    put_u32(&w, crc32_zlib(w.mem, w.len));
   if (w.failed) {
     set_err(err, "out of memory");
     goto fail;

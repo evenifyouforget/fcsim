@@ -71,7 +71,8 @@ pub enum DesignShape {
         angle: f64,
         spin: WheelDirection,
         is_goal: bool,
-        core_joints: [RefJoint; 5],
+        center: RefJoint,
+        spokes: [RefJoint; 4],
         optional_joints: Option<[RefJoint; 4]>,
     },
 }

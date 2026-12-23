@@ -25,5 +25,11 @@ jobs:
     - name: Run SCons Build
       run: scons
 
+    - name: Run Rust unit tests
+      run: (cd fclib-rust && cargo test)
+
+    - name: Run design file format tests
+      run: pytest test/test_design_file.py test/test_design_file_but_evil.py -n auto -v
+
     - name: Run run_single_design and wasm string tests
       run: pytest test/test_run_single_design.py test/test_wasm_string_*.py -v

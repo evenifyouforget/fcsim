@@ -7,6 +7,17 @@ pub trait FCTextFormat {
     fn to_fc_text<W: Write>(&self, writer: &mut W) -> std::io::Result<()>;
 }
 
+macro_rules! write_fc_fields {
+    ( $writer:expr, $first:expr $(, $rest:expr )* ) => {{
+        $first.to_fc_text($writer)?;
+        $(
+            write!($writer, " ")?;
+            $rest.to_fc_text($writer)?;
+        )*
+        Ok::<(), std::io::Error>(())
+    }};
+}
+
 impl FCTextFormat for f64 {
     fn to_fc_text<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
         let as_bytes = self.to_le_bytes();
@@ -15,27 +26,27 @@ impl FCTextFormat for f64 {
     }
 }
 
+impl FCTextFormat for bool {
+    fn to_fc_text<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
+        write!(writer, "{}", *self as u8)
+    }
+}
+
 impl FCTextFormat for Position {
     fn to_fc_text<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
-        self.x.to_fc_text(writer)?;
-        write!(writer, " ")?;
-        self.y.to_fc_text(writer)
+        write_fc_fields!(writer, self.x, self.y)
     }
 }
 
 impl FCTextFormat for RectSize {
     fn to_fc_text<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
-        self.width.to_fc_text(writer)?;
-        write!(writer, " ")?;
-        self.height.to_fc_text(writer)
+        write_fc_fields!(writer, self.width, self.height)
     }
 }
 
 impl FCTextFormat for Area {
     fn to_fc_text<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
-        self.center.to_fc_text(writer)?;
-        write!(writer, " ")?;
-        self.size.to_fc_text(writer)
+        write_fc_fields!(writer, self.center, self.size)
     }
 }
 
@@ -96,9 +107,7 @@ impl FCTextFormat for FrozenDesign {
             write!(writer, " ")?;
             match &block.shape {
                 LevelShape::Rect { size, angle } => {
-                    size.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    angle.to_fc_text(writer)?;
+                    write_fc_fields!(writer, size, angle)?;
                 }
                 LevelShape::Circle { radius } => {
                     radius.to_fc_text(writer)?;
@@ -115,14 +124,8 @@ impl FCTextFormat for FrozenDesign {
                     angle,
                     joints,
                 } => {
-                    write!(writer, "goal_box {} ", index,)?;
-                    center.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    size.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    angle.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    joints.to_fc_text(writer)?;
+                    write!(writer, "goal_box {} ", index)?;
+                    write_fc_fields!(writer, center, size, angle, joints)?;
                 }
                 DesignShape::Rod {
                     center,
@@ -135,38 +138,37 @@ impl FCTextFormat for FrozenDesign {
                 } => {
                     let thickness = if block.kind == 1 { 8 } else { 4 };
                     write!(writer, "rod {} {} ", index, thickness)?;
-                    center.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    length.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    angle.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    left_end.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    right_end.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    left_joint.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    right_joint.to_fc_text(writer)?;
+                    write_fc_fields!(
+                        writer,
+                        center,
+                        length,
+                        angle,
+                        left_end,
+                        right_end,
+                        left_joint,
+                        right_joint
+                    )?;
                 }
                 DesignShape::Wheel {
                     radius,
                     angle,
                     spin,
                     is_goal,
-                    core_joints,
+                    center,
+                    spokes,
                     optional_joints,
                 } => {
-                    write!(writer, "wheel {} ", index,)?;
-                    radius.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    angle.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    spin.to_fc_text(writer)?;
-                    write!(writer, " {} ", *is_goal as u8)?;
-                    core_joints.to_fc_text(writer)?;
-                    write!(writer, " ")?;
-                    optional_joints.to_fc_text(writer)?;
+                    write!(writer, "wheel {} ", index)?;
+                    write_fc_fields!(
+                        writer,
+                        radius,
+                        angle,
+                        spin,
+                        is_goal,
+                        center,
+                        spokes,
+                        optional_joints
+                    )?;
                 }
             }
             writeln!(writer)?;

@@ -1,15 +1,27 @@
+import fcntl
 import subprocess
 from pathlib import Path
+
 import pytest
 
 ROOT = Path(__file__).parent.parent
 RUST_DIR = ROOT / "fclib-rust"
 
 
-@pytest.fixture(scope="session", autouse=True)
-def build_rust_binary(request):
-    proc = subprocess.run(
-        ["cargo", "build", "--release"],
-        cwd=RUST_DIR,
-    )
-    assert proc.returncode == 0
+@pytest.fixture(scope="session")
+def build_rust_binary(tmp_path_factory, request):
+    basetemp = tmp_path_factory.getbasetemp()
+    shared_tmp = basetemp.parent if hasattr(request.config, "workerinput") else basetemp
+    lock_path = shared_tmp / "fclib-rust-build.lock"
+    done_path = shared_tmp / "fclib-rust-build.ok"
+
+    with open(lock_path, "w") as lock_file:
+        fcntl.flock(lock_file, fcntl.LOCK_EX)
+        if not done_path.exists():
+            proc = subprocess.run(
+                ["cargo", "build", "--release"],
+                cwd=RUST_DIR,
+            )
+            assert proc.returncode == 0
+            done_path.write_text("ok\n")
+    return RUST_DIR / "target" / "release" / "fclib-rust"

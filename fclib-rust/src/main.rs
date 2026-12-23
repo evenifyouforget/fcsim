@@ -2,7 +2,7 @@ mod serialize;
 mod text_format;
 mod types;
 
-use std::io::Read;
+use std::io::{BufWriter, Read, Write};
 
 use crate::{serialize::FCSerialize, text_format::FCTextFormat, types::FrozenDesign};
 
@@ -47,7 +47,8 @@ fn main() {
     }
     assert_eq!(&fcd_raw_out, &fcd_raw_in);
     // print text format
-    if let Err(err) = design.to_fc_text(&mut std::io::stdout()) {
+    let mut stdout = BufWriter::new(std::io::stdout().lock());
+    if let Err(err) = design.to_fc_text(&mut stdout).and_then(|()| stdout.flush()) {
         eprintln!("Failed to print text form of design: {err}");
         std::process::exit(exitcode::SOFTWARE);
     }

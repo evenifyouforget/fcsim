@@ -4,6 +4,7 @@
 // `arena_test_asan --list` and run one with `arena_test_asan <name>`;
 // test/test_arena.py runs each in turn.
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1456,6 +1457,140 @@ static int unsavable_design_fits_in_file(arena *a) {
   return res;
 }
 
+static int expect_fcd_write_fails(design *d, const char *substr,
+                                  const char *label) {
+  char err[FCD_ERR_MAX];
+  size_t len = 0;
+  uint8_t *bytes = design_to_fcd(d, &len, err);
+  if (bytes) {
+    free(bytes);
+    printf("%s: expected design_to_fcd to fail\n", label);
+    return 1;
+  }
+  if (strstr(err, substr) == nullptr) {
+    printf("%s: expected error containing '%s', got '%s'\n", label, substr,
+           err);
+    return 1;
+  }
+  return 0;
+}
+
+static block *find_block_by_shape(design *d, enum shape_type t) {
+  for (block *b = d->design_blocks.head; b != nullptr; b = b->next) {
+    if (b->shape.type == t)
+      return b;
+  }
+  return nullptr;
+}
+
+// design_to_fcd refuses invalid in-memory designs cleanly instead of writing
+// corrupt or unreadable files (#240, #243)
+static int fcd_writer_rejects_bad_designs(arena *a) {
+  (void)a;
+  int res = 0;
+
+  // 1. NULL joint reference
+  {
+    design *d = load_shapes_design();
+    block *rb = find_block_by_shape(d, SHAPE_ROD);
+    joint *saved = rb->shape.rod.from;
+    rb->shape.rod.from = nullptr;
+    res |= expect_fcd_write_fails(d, "not in the design", "null joint ref");
+    rb->shape.rod.from = saved;
+    free_design(d);
+  }
+  // 2. Joint pointer not belonging to design->joints
+  {
+    design *d = load_shapes_design();
+    block *rb = find_block_by_shape(d, SHAPE_ROD);
+    joint *orphan = new_joint(nullptr, 0.0, 0.0);
+    joint *saved = rb->shape.rod.from;
+    rb->shape.rod.from = orphan;
+    res |= expect_fcd_write_fails(d, "not in the design", "orphan joint ref");
+    rb->shape.rod.from = saved;
+    free(orphan);
+    free_design(d);
+  }
+  // 3. Invalid rod width
+  {
+    design *d = load_shapes_design();
+    find_block_by_shape(d, SHAPE_ROD)->shape.rod.width = 6.0;
+    res |= expect_fcd_write_fails(d, "solid nor water", "bad rod width");
+    free_design(d);
+  }
+  // 4. Invalid wheel spin
+  {
+    design *d = load_shapes_design();
+    find_block_by_shape(d, SHAPE_WHEEL)->shape.wheel.spin = 1;
+    res |= expect_fcd_write_fails(d, "unknown spin", "bad wheel spin");
+    free_design(d);
+  }
+  // 5. Unknown player block shape
+  {
+    design *d = load_shapes_design();
+    block *rb = find_block_by_shape(d, SHAPE_ROD);
+    rb->shape.type = SHAPE_RECT;
+    res |= expect_fcd_write_fails(d, "unknown shape", "bad player shape");
+    rb->shape.type = SHAPE_ROD;
+    free_design(d);
+  }
+  // 6. Unknown level block shape and unknown level block material
+  {
+    design *d = load_shapes_design();
+    block *lb = (block *)calloc(1, sizeof *lb);
+    lb->material = &static_env_material;
+    lb->shape.type = SHAPE_ROD;
+    append_block(&d->level_blocks, lb);
+    res |= expect_fcd_write_fails(d, "unknown shape", "bad level shape");
+    lb->shape.type = SHAPE_RECT;
+    lb->material = &solid_material;
+    res |= expect_fcd_write_fails(d, "unknown material", "bad level material");
+    free_design(d);
+  }
+  // 7. Non-finite coordinates (INFINITY and NAN)
+  {
+    design *d = load_shapes_design();
+    block *wb = find_block_by_shape(d, SHAPE_WHEEL);
+    wb->shape.wheel.radius = INFINITY;
+    res |= expect_fcd_write_fails(d, "not finite", "inf radius");
+    wb->shape.wheel.radius = NAN;
+    res |= expect_fcd_write_fails(d, "not finite", "nan radius");
+    free_design(d);
+  }
+  // 8. Unused joint
+  {
+    design *d = load_shapes_design();
+    append_joint(&d->joints, new_joint(nullptr, 1.0, 2.0));
+    res |= expect_fcd_write_fails(d, "used by nothing", "unused joint");
+    free_design(d);
+  }
+  // 9. Joint owned twice within a block
+  {
+    design *d = load_shapes_design();
+    block *bb = find_block_by_shape(d, SHAPE_BOX);
+    joint *saved = bb->shape.box.corners[0];
+    bb->shape.box.corners[0] = bb->shape.box.center;
+    res |= expect_fcd_write_fails(d, "owned twice", "double-owned joint");
+    bb->shape.box.corners[0] = saved;
+    free_design(d);
+  }
+  // 10. Wheel inner/radius mismatch and partially-NULL inner joints
+  {
+    design *d = load_shapes_design();
+    block *wb = find_block_by_shape(d, SHAPE_WHEEL);
+    double saved_r = wb->shape.wheel.radius;
+    wb->shape.wheel.radius = 10.0; // still has inner joints from SHAPES_XML
+    res |= expect_fcd_write_fails(d, "match its radius", "inner mismatch");
+    wb->shape.wheel.radius = saved_r;
+    joint *saved_inner0 = wb->shape.wheel.inner[0];
+    wb->shape.wheel.inner[0] = nullptr;
+    res |= expect_fcd_write_fails(d, "partially missing", "partial inner");
+    wb->shape.wheel.inner[0] = saved_inner0;
+    free_design(d);
+  }
+  return res;
+}
+
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -1483,6 +1618,7 @@ static const scenario SCENARIOS[] = {
     {"edit_file_is_fixed", edit_file_is_fixed},
     {"edit_file_commutes", edit_file_commutes},
     {"unsavable_design_fits_in_file", unsavable_design_fits_in_file},
+    {"fcd_writer_rejects_bad_designs", fcd_writer_rejects_bad_designs},
 };
 
 int main(int argc, char **argv) {

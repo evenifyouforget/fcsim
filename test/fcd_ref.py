@@ -147,10 +147,10 @@ def parse(data):
             dbs.append(("wheel", radius, angle, spin, isg, center, spokes, inner))
             own = spokes + (inner or [])
             att = [center]
-        for j in set(own):
+        for j in own:
             if j in owned:
                 raise Bad("joint owned twice")
-        owned.update(own)
+            owned.add(j)
         used.update(own)
         used.update(att)
     f["design_blocks"] = dbs
