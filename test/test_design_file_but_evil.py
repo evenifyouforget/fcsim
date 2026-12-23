@@ -26,8 +26,9 @@ XML_DESIGNS = sorted((ROOT / "test" / "designs").glob("*.xml"))
 RUST_ARGS = ["cargo", "run"]
 RUST_DIR = ROOT / "fclib-rust"
 RUST_DATAERR = 65
-# TODO pick an actual probability
-DEFAULT_PROBABILITY = 0
+# tuned based on 100 level blocks and 100 design blocks -> 8694 randomizations, 9981 total weight
+UNCOMMON = 100
+DEFAULT_PROBABILITY = 1 / 5000
 
 T = typing.TypeVar('T', bound='Poisonable')
 U = typing.TypeVar('U', bound='Variant')
@@ -84,7 +85,7 @@ class pu8(Poisonable):
         self.value = value
     
     def serialize_normally(self) -> bytes:
-        return struct.pack("<B", self.value)
+        return struct.pack("<B", self.value % 2**8)
 
 
 class pu16(Poisonable):
@@ -93,7 +94,7 @@ class pu16(Poisonable):
         self.value = value
     
     def serialize_normally(self) -> bytes:
-        return struct.pack("<H", self.value)
+        return struct.pack("<H", self.value % 2**16)
 
 
 class pu32(Poisonable):
@@ -102,7 +103,7 @@ class pu32(Poisonable):
         self.value = value
     
     def serialize_normally(self) -> bytes:
-        return struct.pack("<I", self.value)
+        return struct.pack("<I", self.value % 2**32)
 
 
 class pi32(Poisonable):
@@ -111,7 +112,10 @@ class pi32(Poisonable):
         self.value = value
     
     def serialize_normally(self) -> bytes:
-        return struct.pack("<i", self.value)
+        value = self.value % 2**32
+        if value >= 2**31:
+            value -= 2**32
+        return struct.pack("<i", value)
 
 
 class pf64(Poisonable):
@@ -129,7 +133,7 @@ class pbool(Poisonable):
         self.value = value
     
     def serialize_normally(self) -> bytes:
-        return struct.pack("<B", int(self.value))
+        return struct.pack("<B", int(self.value % 2**8))
 
 
 class parray(typing.Generic[T], Poisonable):
@@ -268,9 +272,11 @@ class EasyRandom(random.Random):
     def __init__(self, *args, **kwargs):
         random.Random.__init__(self, *args, **kwargs)
         self.debug_times_used_counter = 0
+        self.debug_total_weight_counter = 0
 
     def with_probability(self, x: float | None = None, weight: float | None = None) -> bool:
         self.debug_times_used_counter += 1
+        self.debug_total_weight_counter += weight if weight is not None else 1
         if x is None:
             x = DEFAULT_PROBABILITY
         if weight is not None:
@@ -279,120 +285,119 @@ class EasyRandom(random.Random):
 
 def make_pbytes(rng: EasyRandom, value: bytes) -> pbytes:
     override_with = None
-    if rng.with_probability(0):
+    if rng.with_probability(weight=UNCOMMON):
         # becomes empty string
         override_with = b''
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=UNCOMMON):
         # random bytes, shorter or longer
         min_bytes = max(0, len(value) - 2)
         max_bytes = len(value) + 2
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=UNCOMMON):
         # off by one value
         value_mut = bytearray(value)
         index = rng.randrange(len(value))
-        value_mut[index] += rng.choice([-1, 1])
+        value_mut[index] = (value_mut[index] + rng.choice([-1, 1])) % 256
         override_with = bytes(value_mut)
     return pbytes(value, override_with)
 
 def make_pu8(rng: EasyRandom, value: int) -> pu8:
     override_with = None
-    if rng.with_probability(0):
+    if rng.with_probability(weight=1):
         # becomes empty string
         override_with = b''
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # random bytes, shorter or longer
         min_bytes = 0
         max_bytes = 2
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # off by one value
         override_with = pu8(value + rng.choice([-1, 1]), None)
     return pu8(value, override_with)
 
 def make_pu16(rng: EasyRandom, value: int) -> pu16:
     override_with = None
-    if rng.with_probability(0):
+    if rng.with_probability(weight=1):
         # becomes empty string
         override_with = b''
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # random bytes, shorter or longer
         min_bytes = 1
         max_bytes = 3
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # off by one value
         override_with = pu16(value + rng.choice([-1, 1]), None)
     return pu16(value, override_with)
 
 def make_pu32(rng: EasyRandom, value: int) -> pu32:
     override_with = None
-    if rng.with_probability(0):
+    if rng.with_probability(weight=1):
         # becomes empty string
         override_with = b''
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # random bytes, shorter or longer
         min_bytes = 3
         max_bytes = 5
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # off by one value
         override_with = pu32(value + rng.choice([-1, 1]), None)
     return pu32(value, override_with)
 
 def make_pi32(rng: EasyRandom, value: int) -> pi32:
     override_with = None
-    if rng.with_probability(0):
+    if rng.with_probability(weight=1):
         # becomes empty string
         override_with = b''
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # random bytes, shorter or longer
         min_bytes = 3
         max_bytes = 5
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # off by one value
         override_with = pi32(value + rng.choice([-1, 1]), None)
     return pi32(value, override_with)
 
 def make_pf64(rng: EasyRandom) -> pf64:
     try:
-        value = rng.uniform(-1, 1) * 10 ** rng.uniform(-325, 308000)
+        value = rng.uniform(-1, 1) * 10 ** rng.uniform(-325, 309)
     except OverflowError:
         value = rng.choice([-math.inf, math.inf])
     override_with = None
-    if rng.with_probability(0):
+    if rng.with_probability(weight=1):
         # becomes empty string
         override_with = b''
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # random bytes, shorter or longer
         min_bytes = 3
         max_bytes = 5
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
-    elif rng.with_probability(0):
-        # non-finite
-        # TODO some more options for non-finite
-        override_with = b'\xff\xff\xff\xff'
+    elif rng.with_probability(weight=1):
+        # nan
+        override_with = rng.choice([b'\xff\xff\xff\xff', pf64(math.nan)])
     return pf64(value, override_with)
 
 def make_pbool(rng: EasyRandom, value: bool) -> pbool:
     override_with = None
-    if rng.with_probability(0):
+    if rng.with_probability(weight=1):
         # becomes empty string
         override_with = b''
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # random bytes, shorter or longer
         min_bytes = 0
         max_bytes = 2
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
-    elif rng.with_probability(0):
+    elif rng.with_probability(weight=1):
         # off by one value
         override_with = pbool(value + rng.choice([-1, 1]), None)
     return pbool(value, override_with)
@@ -442,7 +447,7 @@ def make_pvec(rng: EasyRandom, actual_len: int, make_item: Callable[[EasyRandom]
     return pvec(len_, parray([make_item(rng) for _ in range(actual_len)]))
 
 def make_LevelBlock_pvec(rng: EasyRandom) -> pvec[LevelBlock]:
-    return make_pvec(rng, 100, make_LevelBlock)
+    return make_pvec(rng, rng.randrange(130), make_LevelBlock)
 
 def make_WheelDirection(rng: EasyRandom) -> WheelDirection:
     return WheelDirection(
@@ -472,7 +477,7 @@ def make_DesignBlock(tracker: RefJointTracker, rng: EasyRandom) -> DesignBlock:
     else:
         radius = make_pf64(rng)
         should_have_inner = radius.value > 20
-        if rng.with_probability(0):
+        if rng.with_probability(weight=1):
             should_have_inner = not should_have_inner
         owned_joints = [RefJoint() for _ in range(5)]
         inner_joints = None
@@ -488,7 +493,7 @@ def make_DesignBlock(tracker: RefJointTracker, rng: EasyRandom) -> DesignBlock:
     return DesignBlock(kind, inner)
 
 def make_DesignBlock_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[DesignBlock]:
-    return make_pvec(rng, 100, functools.partial(make_DesignBlock, tracker))
+    return make_pvec(rng, rng.randrange(130), functools.partial(make_DesignBlock, tracker))
 
 def make_Joint_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[Joint]:
     """
@@ -496,19 +501,23 @@ def make_Joint_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[Joint]:
     """
     actual_len_owned = len(tracker.owned_refjoint)
     owned_refjoint_mut = list(tracker.owned_refjoint)
+    unowned_refjoint_mut = [refjoint for refjoint in tracker.all_refjoint if refjoint not in owned_refjoint_mut]
+    if unowned_refjoint_mut and rng.with_probability(weight=UNCOMMON):
+        # pretend some or all of unowned joints are owned
+        owned_refjoint_mut += unowned_refjoint_mut if rng.with_probability(0.5) else unowned_refjoint_mut[:rng.randrange(len(unowned_refjoint_mut)) + 1]
     owned_refjoint_shuffled = list(owned_refjoint_mut)
     rng.shuffle(owned_refjoint_shuffled)
     # assign initial indices (most of these are changed later)
     for i, refjoint in enumerate(owned_refjoint_shuffled):
         refjoint.index.value = i
     rng.shuffle(owned_refjoint_shuffled)
-    if actual_len_owned >= 1 and rng.with_probability(0):
+    if actual_len_owned >= 1 and rng.with_probability(weight=UNCOMMON):
         # remove one refjoint so it never receives a correct index later
         popped_refjoint = owned_refjoint_shuffled.pop()
         if rng.with_probability(0.5):
             # also make its index 1 higher than is possible
             popped_refjoint.index.value = actual_len_owned
-    if actual_len_owned >= 3 and rng.with_probability(0):
+    if actual_len_owned >= 3 and rng.with_probability(weight=UNCOMMON):
         # remove two refjoint and double stack their index
         popped_refjoint = owned_refjoint_shuffled.pop()
         popped_refjoint_2 = owned_refjoint_shuffled.pop()
@@ -516,16 +525,18 @@ def make_Joint_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[Joint]:
     # actual joints can be anything at this point
     canonical_order = [refjoint for refjoint in owned_refjoint_mut if refjoint in owned_refjoint_shuffled] if rng.with_probability(0.5) else owned_refjoint_shuffled
     num_joints_generated = num_joints_range_stop = len(canonical_order)
-    if rng.with_probability(0):
+    num_joints_range_stop = max(1, num_joints_range_stop)
+    if rng.with_probability(weight=UNCOMMON):
         # becomes shorter or longer
         num_joints_generated = rng.randint(max(0, num_joints_generated - 2), num_joints_generated + 2)
     joints = make_pvec(rng, num_joints_generated, make_Joint)
     # unowned joints can be anything
     num_joints_range_start = 0
-    if rng.with_probability(0):
+    if rng.with_probability(weight=UNCOMMON):
         # the range is much smaller
         num_joints_range_stop = int(rng.random() * num_joints_range_stop)
         num_joints_range_start = max(0, min(num_joints_range_stop - 1, int(num_joints_range_stop * rng.random())))
+        num_joints_range_stop = max(num_joints_range_start + 1, num_joints_range_stop)
     for refjoint in tracker.all_refjoint:
         refjoint.index.value = rng.randrange(num_joints_range_start, num_joints_range_stop)
     # reindex all the joints
@@ -578,7 +589,8 @@ def rust_agree(tmp_path, fcd: Path):
         # Rust should also reject
         assert r.returncode == RUST_DATAERR, r.stderr
 
-@pytest.mark.parametrize("seed", range(1))
+# not hard enough? try more seeds
+@pytest.mark.parametrize("seed", range(100))
 def test_fcd_c_vs_rust_evil_fuzzer(tmp_path, seed: int):
     fcd_path = tmp_path / f'{seed}.fcd'
     rng = EasyRandom(seed)
@@ -586,4 +598,5 @@ def test_fcd_c_vs_rust_evil_fuzzer(tmp_path, seed: int):
     with open(fcd_path, 'wb') as file:
         file.write(fcd_blob)
     rust_agree(tmp_path, fcd_path)
-    print(f'rng.debug_times_used_counter =', rng.debug_times_used_counter)
+    #print(f'rng.debug_times_used_counter =', rng.debug_times_used_counter)
+    #print(f'rng.debug_total_weight_counter =', rng.debug_total_weight_counter)
