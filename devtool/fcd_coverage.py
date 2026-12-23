@@ -207,7 +207,8 @@ def measure_rust() -> None:
         "FCD_RUST_BIN": str(rust_bin),
     }
     _run(
-        [sys.executable, "-m", "pytest", *TEST_FILES, "-n", "auto", "-q"], env=pytest_env
+        [sys.executable, "-m", "pytest", *TEST_FILES, "-n", "auto", "-q"],
+        env=pytest_env,
     )
 
     profraws = sorted(prof_dir.glob("*.profraw"))
@@ -259,9 +260,7 @@ def measure_python() -> None:
 
     # 1. Subprocess calls to test/fcd_ref.py across the xdist suite.
     sub_env = {**os.environ, "FCD_PY_COV_DATA": str(cov_data)}
-    _run(
-        [sys.executable, "-m", "pytest", *TEST_FILES, "-n", "auto", "-q"], env=sub_env
-    )
+    _run([sys.executable, "-m", "pytest", *TEST_FILES, "-n", "auto", "-q"], env=sub_env)
 
     # 2. Direct in-process fcd_ref.parse() calls in the two fast unit tests.
     _run(
