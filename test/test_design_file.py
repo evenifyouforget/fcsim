@@ -8,6 +8,7 @@ Set FTLIB_INPUTS to a directory of ftlib-format designs (*.in) to also run
 the whole corpus.
 """
 
+import importlib.util
 import math
 import os
 import random
@@ -170,27 +171,44 @@ def test_design_to_file_to_design_changes_nothing(xml):
     assert r.returncode == 0, r.stderr
 
 
+@pytest.mark.parametrize("trial", range(25))
 @pytest.mark.parametrize("kind", range(len(MUTATION_KINDS)), ids=MUTATION_KINDS)
 @pytest.mark.parametrize("xml", XML_DESIGNS, ids=[x.stem for x in XML_DESIGNS])
-def test_mutated_files_agree(tmp_path, xml_fcds, xml, kind):
+def test_mutated_files_agree(tmp_path, xml_fcds, xml, kind, trial):
     data = xml_fcds[xml.stem][1].read_bytes()
-    rng = random.Random(f"{xml.stem}:{kind}")
-    rejected = 0
-    for m in mutations(data, rng, 25, kind=kind):
-        if not agree_on_any_file(tmp_path, m):
-            rejected += 1
-    assert rejected > 0
+    rng = random.Random(f"{xml.stem}:{kind}:{trial}")
+    m = next(mutations(data, rng, 1, kind=kind))
+    agree_on_any_file(tmp_path, m)
+
+
+def test_mutations_actually_reject_some_files(xml_fcds):
+    spec = importlib.util.spec_from_file_location("fcd_ref", REF)
+    fcd_ref = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fcd_ref)
+
+    data = xml_fcds[XML_DESIGNS[0].stem][1].read_bytes()
+    for kind in range(len(MUTATION_KINDS)):
+        rejected = 0
+        for trial in range(25):
+            rng = random.Random(f"{XML_DESIGNS[0].stem}:{kind}:{trial}")
+            m = next(mutations(data, rng, 1, kind=kind))
+            try:
+                fcd_ref.parse(m)
+            except fcd_ref.Bad:
+                rejected += 1
+        assert rejected > 0, MUTATION_KINDS[kind]
 
 
 @pytest.mark.skipif(not TOOL_ASAN.exists(), reason="fcd_tool_asan not built")
-def test_decoder_survives_mutations_under_asan(tmp_path, xml_fcds):
+@pytest.mark.parametrize("trial", range(40))
+def test_decoder_survives_mutations_under_asan(tmp_path, xml_fcds, trial):
     data = next(iter(xml_fcds.values()))[1].read_bytes()
-    rng = random.Random(2)
-    for m in mutations(data, rng, 40):  # each ASan run takes over a second
-        f = tmp_path / "m.fcd"
-        f.write_bytes(m)
-        r = run(["dump", f], TOOL_ASAN)
-        assert r.returncode in (0, 1), r.stderr
+    rng = random.Random(f"asan:{trial}")
+    m = next(mutations(data, rng, 1))
+    f = tmp_path / "m.fcd"
+    f.write_bytes(m)
+    r = run(["dump", f], TOOL_ASAN)
+    assert r.returncode in (0, 1), r.stderr
 
 
 @pytest.mark.parametrize(

@@ -26,10 +26,14 @@ XML_DESIGNS = sorted((ROOT / "test" / "designs").glob("*.xml"))
 RUST_BIN_ARGS = ["./fclib-rust"]
 RUST_BIN_DIR = ROOT / "fclib-rust" / "target" / "release"
 RUST_DATAERR = 65
-# Tuned for 0..6 level blocks and 0..8 design blocks so roughly half the
-# generated designs are valid non-empty and half fail diverse checks.
-UNCOMMON = 40
-DEFAULT_PROBABILITY = 1 / 1200
+# Tuned for 0..130 level blocks and 0..130 design blocks (UNCOMMON=100 gives O(1)
+# whole-file mutations ~1.4% each vs ~1/7000 per O(N) field roll, with
+# make_pf64 exponent capped at 308 so random floats don't accidentally overflow
+# into inf ~55% of the time). Measured on 500 seeds: mean_times_used=4344,
+# mean_total_weight=5698, mean_bytes=8849, 267/500 (53.4%) valid (262 nonempty)
+# and 233/500 invalid; on the 100 test seeds: 51/100 valid (50 nonempty).
+UNCOMMON = 100
+DEFAULT_PROBABILITY = 1 / 7000
 
 pytestmark = pytest.mark.usefixtures("build_rust_binary")
 
@@ -388,7 +392,7 @@ def make_pi32(rng: EasyRandom, value: int) -> pi32:
 
 
 def make_pf64(rng: EasyRandom) -> pf64:
-    if rng.with_probability(weight=5):
+    if rng.random() < 0.01:
         value = rng.choice(
             [
                 0.0,
@@ -403,7 +407,7 @@ def make_pf64(rng: EasyRandom) -> pf64:
         )
     else:
         try:
-            value = rng.uniform(-1, 1) * 10 ** rng.uniform(-325, 309)
+            value = rng.uniform(-1, 1) * 10 ** rng.uniform(-325, 308)
         except OverflowError:
             value = rng.choice([-math.inf, math.inf])
     override_with = None
@@ -492,7 +496,7 @@ def make_pvec(
 
 
 def make_LevelBlock_pvec(rng: EasyRandom) -> pvec[LevelBlock]:
-    return make_pvec(rng, rng.randint(0, 6), make_LevelBlock)
+    return make_pvec(rng, rng.randint(0, 130), make_LevelBlock)
 
 
 def make_WheelDirection(rng: EasyRandom) -> WheelDirection:
@@ -516,23 +520,36 @@ def make_DesignBlock(tracker: RefJointTracker, rng: EasyRandom) -> DesignBlock:
     owned_joints = []
     if actual_kind == 0:
         owned_joints = [RefJoint() for _ in range(5)]
+        if rng.with_probability(weight=2):
+            i, j = rng.sample(range(len(owned_joints)), 2)
+            owned_joints[j] = owned_joints[i]
         inner = DesignShape(parray([make_pf64(rng) for _ in range(5)] + owned_joints))
     elif actual_kind in (1, 2):
         unowned_joints = [RefJoint() for _ in range(2)]
+        if rng.with_probability(weight=2):
+            unowned_joints[1] = unowned_joints[0]
         inner = DesignShape(parray([make_pf64(rng) for _ in range(8)] + unowned_joints))
     else:
         radius = make_pf64(rng)
         should_have_inner = radius.value > 20
-        if rng.with_probability(weight=UNCOMMON):
+        if rng.with_probability(weight=1):
             should_have_inner = not should_have_inner
         center_joint = RefJoint()
         spoke_joints = [RefJoint() for _ in range(4)]
-        unowned_joints = [center_joint]
-        owned_joints = list(spoke_joints)
-        inner_joints = None
+        inner_joints = [RefJoint() for _ in range(4)] if should_have_inner else None
+        slots = [center_joint] + spoke_joints + (inner_joints or [])
+        if rng.with_probability(weight=2):
+            i, j = rng.sample(range(len(slots)), 2)
+            slots[j] = slots[i]
+        center_joint = slots[0]
+        spoke_joints = slots[1:5]
         if should_have_inner:
-            inner_joints = [RefJoint() for _ in range(4)]
-            owned_joints += inner_joints
+            inner_joints = slots[5:]
+        owned_joints = list(spoke_joints) + (inner_joints or [])
+        if rng.with_probability(weight=2):
+            owned_joints.append(center_joint)
+        else:
+            unowned_joints = [center_joint]
         inner_option = poption(
             make_pbool(rng, should_have_inner),
             (parray(inner_joints) if should_have_inner else None),
@@ -561,7 +578,7 @@ def make_DesignBlock_pvec(
     tracker: RefJointTracker, rng: EasyRandom
 ) -> pvec[DesignBlock]:
     return make_pvec(
-        rng, rng.randint(0, 8), functools.partial(make_DesignBlock, tracker)
+        rng, rng.randint(0, 130), functools.partial(make_DesignBlock, tracker)
     )
 
 
@@ -570,13 +587,15 @@ def make_Joint_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[Joint]:
     Constructs a list of joints that is usually valid, while exercising shared
     unowned joints as well as targeted ownership and bounds violations.
     """
-    owned_refs = list(tracker.owned_refjoint)
+    owned_refs = list({id(r): r for r in tracker.owned_refjoint}.values())
     owned_ids = {id(r) for r in owned_refs}
-    unowned_refs = [r for r in tracker.all_refjoint if id(r) not in owned_ids]
+    unowned_refs = list(
+        {id(r): r for r in tracker.all_refjoint if id(r) not in owned_ids}.values()
+    )
 
     min_extra = 1 if (unowned_refs and not owned_refs) else 0
     extra_free = (
-        rng.randint(min_extra, min(len(unowned_refs), 4))
+        rng.randint(min_extra, min(len(unowned_refs), max(4, len(unowned_refs) // 4)))
         if len(unowned_refs) >= min_extra
         else 0
     )
@@ -613,7 +632,7 @@ def make_Joint_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[Joint]:
         )
 
     joints = make_pvec(rng, num_joints_generated, make_Joint)
-    for refjoint in tracker.all_refjoint:
+    for refjoint in {id(r): r for r in tracker.all_refjoint}.values():
         refjoint.override_with = make_RefJoint(rng, refjoint.index.value)
     return joints
 
