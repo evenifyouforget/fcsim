@@ -119,12 +119,10 @@ pub enum FcError {
     Crc32Mismatch,
     #[error("JointRef index out of range")]
     JointRefIndexOutOfRange,
-    /*
     #[error("A joint was never referenced by any design block")]
     JointWasNotUsed,
     #[error("A joint is owned multiple times")]
     JointOwnedMultipleTimes,
-    */
 }
 
 pub type FcResult<T> = Result<T, FcError>;
