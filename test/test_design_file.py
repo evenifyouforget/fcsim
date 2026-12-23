@@ -24,8 +24,8 @@ TOOL_ASAN = ROOT / "fcd_tool_asan"
 REF = ROOT / "test" / "fcd_ref.py"
 XML_DESIGNS = sorted((ROOT / "test" / "designs").glob("*.xml"))
 # partial args for rust
-RUST_ARGS = ["cargo", "run"]
-RUST_DIR = ROOT / "fclib-rust"
+RUST_BIN_ARGS = ["./fclib-rust"]
+RUST_BIN_DIR = ROOT / "fclib-rust" / "target" / "release"
 RUST_DATAERR = 65
 
 
@@ -45,10 +45,10 @@ def run_ref(args):
 
 def run_rust(args, stdin):
     return subprocess.run(
-        RUST_ARGS + [str(a) for a in args],
+        RUST_BIN_ARGS + [str(a) for a in args],
         stdin=stdin,
         capture_output=True,
-        cwd=RUST_DIR,
+        cwd=RUST_BIN_DIR,
     )
 
 
