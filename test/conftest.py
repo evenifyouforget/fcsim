@@ -1,4 +1,5 @@
 import fcntl
+import os
 import subprocess
 from pathlib import Path
 
@@ -9,7 +10,13 @@ RUST_DIR = ROOT / "fclib-rust"
 
 
 @pytest.fixture(scope="session")
-def build_rust_binary(tmp_path_factory, request):
+def build_rust_binary(
+    tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
+) -> Path:
+    override = os.environ.get("FCD_RUST_BIN")
+    if override:
+        return Path(override).resolve()
+
     basetemp = tmp_path_factory.getbasetemp()
     shared_tmp = basetemp.parent if hasattr(request.config, "workerinput") else basetemp
     lock_path = shared_tmp / "fclib-rust-build.lock"

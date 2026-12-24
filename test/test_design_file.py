@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
-TOOL = ROOT / "fcd_tool"
+TOOL = Path(os.environ.get("FCD_TOOL", ROOT / "fcd_tool"))
 TOOL_ASAN = ROOT / "fcd_tool_asan"
 REF = ROOT / "test" / "fcd_ref.py"
 XML_DESIGNS = sorted((ROOT / "test" / "designs").glob("*.xml"))
@@ -40,19 +40,40 @@ def run(args, binary=TOOL):
 
 
 def run_ref(args):
+    cov_data = os.environ.get("FCD_PY_COV_DATA")
+    if cov_data:
+        cmd = [
+            sys.executable,
+            "-m",
+            "coverage",
+            "run",
+            "--branch",
+            "--parallel-mode",
+            f"--data-file={cov_data}",
+            str(REF),
+        ]
+    else:
+        cmd = [sys.executable, "-I", str(REF)]
     return subprocess.run(
-        [sys.executable, "-I", str(REF)] + [str(a) for a in args],
+        cmd + [str(a) for a in args],
         capture_output=True,
         text=True,
     )
 
 
 def run_rust(args, stdin):
+    override = os.environ.get("FCD_RUST_BIN")
+    if override:
+        cmd = [str(Path(override).resolve())] + [str(a) for a in args]
+        cwd = None
+    else:
+        cmd = RUST_BIN_ARGS + [str(a) for a in args]
+        cwd = RUST_BIN_DIR
     return subprocess.run(
-        RUST_BIN_ARGS + [str(a) for a in args],
+        cmd,
         stdin=stdin,
         capture_output=True,
-        cwd=RUST_BIN_DIR,
+        cwd=cwd,
     )
 
 
@@ -763,9 +784,50 @@ INVALID_SPEC_CASES = [
     # Framing / version / count off-by-one
     ("bad_version_0", {"version": 0}),
     ("bad_version_endian_swap", {"version": 0x0100}),
+    ("bad_version_high_byte", {"version": 0x0101}),
     ("count_exceeds_bytes_joints", {"counts": (1, 0, 0)}),
     ("count_exceeds_bytes_level_blocks", {"counts": (0, 1, 0)}),
     ("count_exceeds_bytes_design_blocks", {"counts": (0, 0, 1)}),
+    (
+        "oob_ref_goal_box_corner",
+        {
+            "joints": _joint_grid(4),
+            "design_blocks": [("goal_box", 0, 0, 10, 10, 0, 0, (1, 2, 3, 4))],
+        },
+    ),
+    (
+        "oob_ref_rod_from",
+        {
+            "joints": _joint_grid(1),
+            "design_blocks": [("rod", 1, 0, 0, 1, 0, (0, 0, 1, 1), 1, 0)],
+        },
+    ),
+    (
+        "second_joint_nonfinite",
+        {
+            "joints": [(0.0, 0.0), (RawF64(0x7FF8000000000000), 0.0)],
+            "design_blocks": [("rod", 1, 0, 0, 1, 0, (0, 0, 1, 1), 0, 1)],
+        },
+    ),
+    (
+        "second_level_block_bad_kind",
+        {
+            "level_blocks": [
+                ("circ", 2, 0.0, 0.0, 5.0),
+                ("circ", 4, 0.0, 0.0, 5.0),
+            ]
+        },
+    ),
+    (
+        "second_design_block_bad_kind",
+        {
+            "joints": _joint_grid(1),
+            "design_blocks": [
+                ("rod", 1, 0, 0, 1, 0, (0, 0, 1, 1), 0, 0),
+                ("raw_kind", 4),
+            ],
+        },
+    ),
 ]
 
 
@@ -775,6 +837,283 @@ INVALID_SPEC_CASES = [
 def test_invalid_spec_rules_are_rejected(tmp_path, name, spec):
     blob, _ = _build_spec_fcd(**spec)
     assert not agree_on_any_file(tmp_path, blob), name
+
+
+def test_trailing_bytes_with_valid_crc(tmp_path):
+    good, _ = _build_spec_fcd(
+        joints=_joint_grid(1),
+        design_blocks=[("rod", 1, 0.0, 0.0, 1.0, 0.0, (0.0, 0.0, 1.0, 1.0), 0, 0)],
+    )
+    assert not agree_on_any_file(tmp_path, with_crc(good)), "trailing valid crc"
+
+
+def _rich_spec_fcd() -> tuple[bytes, str]:
+    return _build_spec_fcd(
+        joints=_joint_grid(19),
+        level_blocks=[
+            ("rect", 0, 1.0, 2.0, 3.0, 4.0, 0.5),
+            ("circ", 2, 5.0, 6.0, 7.0),
+        ],
+        design_blocks=[
+            ("goal_box", 0.0, 0.0, 10.0, 10.0, 0.0, 0, (1, 2, 3, 4)),
+            ("rod", 1, 0.0, 0.0, 5.0, 0.0, (-2.5, 0.0, 2.5, 0.0), 5, 6),
+            ("rod", 2, 0.0, 1.0, 5.0, 0.0, (-2.5, 1.0, 2.5, 1.0), 5, 6),
+            ("wheel", 25.0, 0.0, 1, 1, 0, (7, 8, 9, 10), (11, 12, 13, 14)),
+            ("wheel", 10.0, 0.0, 2, 0, 0, (15, 16, 17, 18), None),
+        ],
+    )
+
+
+TRUNCATION_OFFSETS = [
+    2,  # mid-magic
+    5,  # mid-version
+    8,  # mid-level_id
+    18,  # mid-build_area
+    50,  # mid-goal_area
+    75,  # mid-joints count
+    86,  # mid-joints array
+    390,  # mid-level_blocks rect
+    435,  # mid-level_blocks circ
+    470,  # mid-design_blocks goal_box
+    540,  # mid-design_blocks rod
+    670,  # mid-wheel spin/is_goal
+    682,  # mid-wheel spokes
+    699,  # mid-wheel inner_present / inner_joints
+    740,  # mid-second wheel
+]
+
+
+@pytest.mark.parametrize("with_checksum", [False, True], ids=["raw", "repaired_crc"])
+@pytest.mark.parametrize("cut", TRUNCATION_OFFSETS)
+def test_truncated_files_agree(tmp_path, cut, with_checksum):
+    good, _ = _rich_spec_fcd()
+    prefix = good[:cut]
+    blob = with_crc(prefix) if with_checksum else prefix
+    assert not agree_on_any_file(tmp_path, blob), (cut, with_checksum)
+
+
+def test_fcd_tool_ftlib_commands(tmp_path):
+    # Mix of level blocks (0 static rect, 1 static circle, 2 dynamic rect,
+    # 3 dynamic circle, -1 unknown fallback to dyn rect) and player blocks
+    # (4 goal box, 5 goal wheel, 6 wheel, 9 solid rod, 10 water rod).
+    ftlib_in = tmp_path / "sample.in"
+    ftlib_in.write_text(
+        "\n".join(
+            [
+                "1000 10",
+                "0 1 0.0 0.0 40.0 10.0 0.0 -1 -1",
+                "1 2 10.0 0.0 20.0 20.0 0.0 -1 -1",
+                "2 3 -10.0 0.0 15.0 8.0 0.5 -1 -1",
+                "3 4 20.0 5.0 12.0 12.0 0.0 -1 -1",
+                "-1 5 30.0 5.0 10.0 10.0 0.0 -1 -1",
+                "4 100 0.0 10.0 20.0 20.0 0.0 -1 -1",
+                "5 104 -25.0 10.0 12.0 12.0 0.0 -1 -1",
+                "6 101 25.0 10.0 15.0 15.0 0.0 -1 -1",
+                "9 102 12.5 10.0 25.0 8.0 0.0 100 101",
+                "10 103 25.0 10.0 25.0 4.0 0.0 101 -1",
+                "0.0 0.0 100.0 100.0",
+                "0.0 10.0 40.0 40.0",
+                "",
+            ]
+        )
+    )
+    fcd = tmp_path / "from_ftlib.fcd"
+    assert run(["check-ftlib", ftlib_in]).returncode == 0
+    assert run(["from-ftlib", ftlib_in, fcd]).returncode == 0
+    dump = run(["ftlib-dump", ftlib_in])
+    assert dump.returncode == 0
+    agree_on_good_file(tmp_path, fcd, dump.stdout)
+
+
+def test_fcd_tool_cli_error_paths(tmp_path, xml_fcds):
+    xml, fcd = next(iter(xml_fcds.values()))
+
+    assert run([]).returncode == 2
+    assert run(["dump"]).returncode == 2
+    assert run(["unknown-cmd", fcd]).returncode == 2
+    assert run(["from-xml", xml]).returncode == 2
+    assert run(["reencode", fcd]).returncode == 2
+    min_ftlib = tmp_path / "min.in"
+    min_ftlib.write_text("100 0\n0 0 10 10\n0 0 10 10\n")
+    assert run(["from-ftlib", min_ftlib]).returncode == 2
+
+    missing = tmp_path / "does_not_exist"
+    assert run(["dump", missing]).returncode == 1
+    assert run(["from-xml", missing, tmp_path / "o.fcd"]).returncode == 1
+    assert run(["ftlib-dump", missing]).returncode == 1
+
+    bad_xml = tmp_path / "bad.xml"
+    bad_xml.write_text("<not valid xml")
+    assert run(["xml-dump", bad_xml]).returncode == 1
+
+    inf_xml = tmp_path / "inf.xml"
+    inf_xml.write_text(xml.read_text().replace("<x>115.95</x>", "<x>1e999</x>", 1))
+    r_chk = run(["check-xml", inf_xml])
+    assert r_chk.returncode == 1 and "write:" in r_chk.stderr
+
+    empty_ftlib = tmp_path / "empty.in"
+    empty_ftlib.write_text("")
+    assert run(["ftlib-dump", empty_ftlib]).returncode == 1
+
+    short_blk = tmp_path / "short_blk.in"
+    short_blk.write_text("100 1\n0 1 0.0\n")
+    assert run(["ftlib-dump", short_blk]).returncode == 1
+
+    no_areas = tmp_path / "no_areas.in"
+    no_areas.write_text("100 0\n0.0 0.0 1.0\n")
+    assert run(["ftlib-dump", no_areas]).returncode == 1
+
+    no_end_area = tmp_path / "no_end_area.in"
+    no_end_area.write_text("100 0\n0.0 0.0 10.0 10.0\n0.0 0.0 1.0\n")
+    assert run(["ftlib-dump", no_end_area]).returncode == 1
+
+    big_ftlib_type = tmp_path / "big_type.in"
+    big_ftlib_type.write_text(
+        "100 1\n99 1 0.0 0.0 10.0 10.0 0.0 -1 -1\n0 0 10 10\n0 0 10 10\n"
+    )
+    assert run(["from-ftlib", big_ftlib_type, tmp_path / "big.fcd"]).returncode == 1
+
+    bad_out = tmp_path / "no_such_dir" / "out.fcd"
+    assert run(["from-xml", xml, bad_out]).returncode == 1
+
+
+def _load_fcd_ref():
+    spec = importlib.util.spec_from_file_location("fcd_ref", REF)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _replace_line(lines: list[str], prefix: str, new_line: str) -> str:
+    out = list(lines)
+    for i, ln in enumerate(out):
+        if ln.startswith(prefix):
+            out[i] = new_line
+            return "\n".join(out) + "\n"
+    raise AssertionError(f"Line starting with {prefix!r} not found")
+
+
+ENCODE_BAD_TEXT_CASES = [
+    ("bad_header", lambda ls: ["fcd 2", *ls[1:]]),
+    ("missing_line", lambda ls: ls[:1]),
+    ("bad_line_tag", lambda ls: [ls[0], "wrong_tag -1", *ls[2:]]),
+    ("bad_line_arity", lambda ls: [ls[0], "level_id -1 0", *ls[2:]]),
+    ("bad_f64_short", lambda ls: [ls[0], ls[1], "build_area 0000 0 0 0", *ls[3:]]),
+    (
+        "bad_f64_nonhex",
+        lambda ls: [
+            ls[0],
+            ls[1],
+            "build_area 3ff000000000000g 3ff0000000000000 3ff0000000000000 3ff0000000000000",
+            *ls[3:],
+        ],
+    ),
+    ("bad_int_empty", lambda ls: [ls[0], "level_id ", *ls[2:]]),
+    ("bad_int_alpha", lambda ls: [ls[0], "level_id abc", *ls[2:]]),
+    (
+        "bad_joint_index",
+        lambda ls: _replace_line(
+            ls, "joint 0 ", "joint 99 0000000000000000 0000000000000000"
+        ).splitlines(),
+    ),
+    (
+        "missing_level_block",
+        lambda ls: [*ls[: ls.index("level_blocks 2")], "level_blocks 1"],
+    ),
+    (
+        "bad_level_block_tag",
+        lambda ls: _replace_line(
+            ls, "level_block 0 ", "wrong 0 0 0000000000000000 0000000000000000"
+        ).splitlines(),
+    ),
+    (
+        "bad_level_block_arity",
+        lambda ls: _replace_line(
+            ls, "level_block 0 ", "level_block 0 0 0000000000000000"
+        ).splitlines(),
+    ),
+    (
+        "missing_design_block",
+        lambda ls: [*ls[: ls.index("design_blocks 5")], "design_blocks 1"],
+    ),
+    (
+        "bad_design_block_index",
+        lambda ls: _replace_line(ls, "goal_box 0 ", "goal_box 99").splitlines(),
+    ),
+    (
+        "bad_design_block_tag",
+        lambda ls: _replace_line(ls, "goal_box 0 ", "unknown_block 0 0 1").splitlines(),
+    ),
+    (
+        "bad_rod_thickness",
+        lambda ls: _replace_line(
+            ls,
+            "rod 1 ",
+            "rod 1 6 " + " ".join(["0000000000000000"] * 8) + " 5 6",
+        ).splitlines(),
+    ),
+    (
+        "bad_wheel_tail",
+        lambda ls: _replace_line(
+            ls,
+            "wheel 4 ",
+            "wheel 4 4024000000000000 0000000000000000 2 0 0 15 16 17 18 x",
+        ).splitlines(),
+    ),
+    ("trailing_lines", lambda ls: [*ls, "extra_line"]),
+]
+
+
+@pytest.mark.parametrize(
+    "name,mutator",
+    ENCODE_BAD_TEXT_CASES,
+    ids=[name for name, _ in ENCODE_BAD_TEXT_CASES],
+)
+def test_fcd_ref_encode_rejects_bad_text(tmp_path, name, mutator):
+    _, dump = _rich_spec_fcd()
+    lines = dump.splitlines()
+    bad_dump = tmp_path / f"{name}.txt"
+    bad_dump.write_text("\n".join(mutator(lines)) + "\n")
+    out = tmp_path / "out.fcd"
+    r = run_ref(["encode", bad_dump, out])
+    assert r.returncode == 1, name
+
+
+def test_fcd_ref_encode_without_trailing_newline(tmp_path):
+    good, dump = _rich_spec_fcd()
+    no_nl = tmp_path / "no_nl.txt"
+    no_nl.write_text(dump.rstrip("\n"))
+    out = tmp_path / "out.fcd"
+    r = run_ref(["encode", no_nl, out])
+    assert r.returncode == 0, r.stderr
+    assert out.read_bytes() == good
+
+
+def test_fcd_ref_non_ascii_int():
+    fcd_ref = _load_fcd_ref()
+    _, dump = _rich_spec_fcd()
+    bad = dump.replace("level_id -1\n", "level_id \u0661\n", 1)
+    with pytest.raises(fcd_ref.Bad, match="bad int"):
+        fcd_ref.encode_text(bad)
+
+
+def test_fcd_ref_cli_errors(tmp_path):
+    assert "usage:" in run_ref([]).stderr
+    assert run_ref(["bogus", "a", "b"]).returncode == 1
+
+    r_missing = run_ref(["dump", tmp_path / "missing.fcd"])
+    assert r_missing.returncode == 1 and "FileNotFoundError" in r_missing.stderr
+
+    non_ascii = tmp_path / "non_ascii.txt"
+    non_ascii.write_bytes(b"\xff\xfe")
+    r_utf = run_ref(["encode", non_ascii, tmp_path / "o.fcd"])
+    assert r_utf.returncode == 1 and "UnicodeDecodeError" in r_utf.stderr
+
+    _, dump = _rich_spec_fcd()
+    overflow_dump = tmp_path / "overflow.txt"
+    overflow_dump.write_text(dump.replace("level_id -1\n", "level_id 99999999999\n", 1))
+    assert run_ref(["encode", overflow_dump, tmp_path / "o.fcd"]).returncode == 1
 
 
 def test_crc32_known_answer():

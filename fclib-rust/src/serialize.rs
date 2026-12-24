@@ -801,6 +801,13 @@ mod tests {
             decode_bytes(&bad_crc),
             Err(FcError::Crc32Mismatch)
         ));
+
+        let mut trailing = good.clone();
+        trailing.push(0);
+        assert!(matches!(
+            decode_bytes(&trailing),
+            Err(FcError::NotEnoughBytes)
+        ));
     }
 
     #[test]
@@ -822,5 +829,244 @@ mod tests {
         let s = String::from_utf8(out).unwrap();
         assert!(s.starts_with("fcd 1\nlevel_id -1\nbuild_area "));
         assert!(s.ends_with("joints 0\nlevel_blocks 0\ndesign_blocks 0\n"));
+
+        let empty_arr: [RefJoint; 0] = [];
+        let mut empty_out = Vec::new();
+        empty_arr.to_fc_text(&mut empty_out).unwrap();
+        assert!(empty_out.is_empty());
+    }
+
+    fn make_full_design() -> FrozenDesign {
+        FrozenDesign {
+            level_id: 7,
+            build_area: sample_area(0.0),
+            goal_area: sample_area(10.0),
+            joints: make_joints(21),
+            level_blocks: vec![
+                LevelBlock {
+                    kind: 0,
+                    center: Position { x: 1.0, y: 2.0 },
+                    shape: LevelShape::Rect {
+                        size: RectSize {
+                            width: 3.0,
+                            height: 4.0,
+                        },
+                        angle: 0.25,
+                    },
+                },
+                LevelBlock {
+                    kind: 2,
+                    center: Position { x: 5.0, y: 6.0 },
+                    shape: LevelShape::Circle { radius: 7.0 },
+                },
+            ],
+            design_blocks: vec![
+                make_goal_box([0, 1, 2, 3, 4]),
+                make_rod(1, 5, 6),
+                make_rod(2, 6, 7),
+                DesignBlock {
+                    kind: 3,
+                    shape: DesignShape::Wheel {
+                        radius: 25.0,
+                        angle: 0.5,
+                        spin: WheelDirection::Clockwise,
+                        is_goal: true,
+                        center: RefJoint { index: 0 },
+                        spokes: [8, 9, 10, 11].map(|index| RefJoint { index }),
+                        optional_joints: Some([12, 13, 14, 15].map(|index| RefJoint { index })),
+                    },
+                },
+                DesignBlock {
+                    kind: 3,
+                    shape: DesignShape::Wheel {
+                        radius: 15.0,
+                        angle: -0.5,
+                        spin: WheelDirection::Counterclockwise,
+                        is_goal: false,
+                        center: RefJoint { index: 16 },
+                        spokes: [17, 18, 19, 20].map(|index| RefJoint { index }),
+                        optional_joints: None,
+                    },
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn full_design_roundtrip_and_text_format() {
+        let design = make_full_design();
+        let bytes = encode_design(&design);
+        let decoded = decode_bytes(&bytes).unwrap();
+        assert_eq!(decoded, design);
+
+        let mut text = Vec::new();
+        decoded.to_fc_text(&mut text).unwrap();
+        let dump = String::from_utf8(text).unwrap();
+        assert!(dump.contains("level_blocks 2\n"));
+        assert!(dump.contains("design_blocks 5\n"));
+        assert!(dump.contains("goal_box 0 "));
+        assert!(dump.contains("rod 1 8 "));
+        assert!(dump.contains("rod 2 4 "));
+        assert!(dump.contains("wheel 3 "));
+        assert!(dump.contains("wheel 4 "));
+
+        let cloned_ref = RefJoint { index: 3 }.clone();
+        assert_eq!(cloned_ref.index, 3);
+    }
+
+    #[test]
+    fn write_rejects_non_finite_f64_in_all_sections() {
+        let mut designs = Vec::new();
+
+        let mut d = make_full_design();
+        d.build_area.center.x = f64::NAN;
+        designs.push(d);
+
+        let mut d = make_full_design();
+        d.goal_area.size.width = f64::INFINITY;
+        designs.push(d);
+
+        let mut d = make_full_design();
+        d.joints[1].position.y = f64::NEG_INFINITY;
+        designs.push(d);
+
+        let mut d = make_design(0, vec![]);
+        d.level_blocks = vec![LevelBlock {
+            kind: 0,
+            center: Position { x: 0.0, y: 0.0 },
+            shape: LevelShape::Rect {
+                size: RectSize {
+                    width: 1.0,
+                    height: 1.0,
+                },
+                angle: f64::NAN,
+            },
+        }];
+        designs.push(d);
+
+        let mut d = make_design(0, vec![]);
+        d.level_blocks = vec![LevelBlock {
+            kind: 2,
+            center: Position { x: 0.0, y: 0.0 },
+            shape: LevelShape::Circle {
+                radius: f64::INFINITY,
+            },
+        }];
+        designs.push(d);
+
+        designs.push(make_design(
+            5,
+            vec![DesignBlock {
+                kind: 0,
+                shape: DesignShape::GoalRect {
+                    center: Position { x: 0.0, y: 0.0 },
+                    size: RectSize {
+                        width: 10.0,
+                        height: 20.0,
+                    },
+                    angle: f64::NAN,
+                    joints: [0, 1, 2, 3, 4].map(|index| RefJoint { index }),
+                },
+            }],
+        ));
+
+        designs.push(make_design(
+            2,
+            vec![DesignBlock {
+                kind: 1,
+                shape: DesignShape::Rod {
+                    center: Position { x: 0.0, y: 0.0 },
+                    length: f64::INFINITY,
+                    angle: 0.0,
+                    left_end: Position { x: -5.0, y: 0.0 },
+                    right_end: Position { x: 5.0, y: 0.0 },
+                    left_joint: RefJoint { index: 0 },
+                    right_joint: RefJoint { index: 1 },
+                },
+            }],
+        ));
+
+        designs.push(make_design(
+            5,
+            vec![make_wheel(f64::NEG_INFINITY, 0, [1, 2, 3, 4], None)],
+        ));
+
+        for d in designs {
+            let mut buf = Vec::new();
+            assert!(matches!(d.write(&mut buf), Err(FcError::F64NotFinite)));
+        }
+    }
+
+    #[test]
+    fn read_rejects_truncated_and_invalid_structures() {
+        let design = make_full_design();
+        let good = encode_design(&design);
+
+        // Every strict prefix of a full valid design must fail cleanly.
+        for cut in 0..good.len() {
+            let mut pos = 0;
+            assert!(
+                FrozenDesign::read(&mut pos, &good[..cut]).is_err(),
+                "expected error for truncation at {cut}"
+            );
+        }
+
+        // Targeted small truncations for WheelDirection::read, Option<[RefJoint; 4]>::read,
+        // DesignBlockKindTooBig, and every OOB JointRef error branch.
+        let mut pos = 0;
+        assert!(matches!(
+            WheelDirection::read(&mut pos, &[]),
+            Err(FcError::NotEnoughBytes)
+        ));
+
+        let mut pos = 0;
+        assert!(matches!(
+            Option::<[RefJoint; 4]>::read(&mut pos, &[1, 0, 0, 0]),
+            Err(FcError::NotEnoughBytes)
+        ));
+
+        let mut bad_design_kind = vec![4_u8];
+        bad_design_kind.extend_from_slice(&[0; 16]);
+        let mut pos = 0;
+        assert!(matches!(
+            DesignBlock::read(&mut pos, &bad_design_kind),
+            Err(FcError::DesignBlockKindTooBig)
+        ));
+
+        let oob_cases = [
+            make_design(4, vec![make_goal_box([0, 1, 2, 3, 4])]),
+            make_design(1, vec![make_rod(1, 1, 0)]),
+            make_design(1, vec![make_rod(1, 0, 1)]),
+            make_design(4, vec![make_wheel(10.0, 4, [0, 1, 2, 3], None)]),
+            make_design(4, vec![make_wheel(10.0, 0, [1, 2, 3, 4], None)]),
+            make_design(
+                8,
+                vec![make_wheel(25.0, 0, [1, 2, 3, 4], Some([5, 6, 7, 8]))],
+            ),
+        ];
+        for bad in oob_cases {
+            let bytes = encode_design(&bad);
+            assert!(matches!(
+                decode_bytes(&bytes),
+                Err(FcError::JointRefIndexOutOfRange)
+            ));
+        }
+
+        // Ensure Display formatting works on all constructed error variants.
+        let errs: [FcError; 10] = [
+            FcError::NotEnoughBytes,
+            FcError::F64NotFinite,
+            FcError::LevelBlockKindTooBig,
+            FcError::WheelDirectionTooBig,
+            FcError::WheelInnerJointConstraintViolated,
+            FcError::DesignBlockKindTooBig,
+            FcError::MagicBytesDoNotMatch,
+            FcError::VersionTooBig,
+            FcError::Crc32Mismatch,
+            FcError::JointRefIndexOutOfRange,
+        ];
+        for e in errs {
+            assert!(!format!("{e}").is_empty());
+        }
     }
 }

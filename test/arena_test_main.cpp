@@ -1574,7 +1574,45 @@ static int fcd_writer_rejects_bad_designs(arena *a) {
     bb->shape.box.corners[0] = saved;
     free_design(d);
   }
-  // 10. Wheel inner/radius mismatch and partially-NULL inner joints
+  // 10. All remaining put_ref error paths (box center/corner, rod to, wheel
+  // center/spoke/inner)
+  {
+    design *d = load_shapes_design();
+    block *bb = find_block_by_shape(d, SHAPE_BOX);
+    joint *saved = bb->shape.box.center;
+    bb->shape.box.center = nullptr;
+    res |= expect_fcd_write_fails(d, "not in the design", "null box center");
+    bb->shape.box.center = saved;
+    saved = bb->shape.box.corners[2];
+    bb->shape.box.corners[2] = nullptr;
+    res |= expect_fcd_write_fails(d, "not in the design", "null box corner");
+    bb->shape.box.corners[2] = saved;
+
+    block *rb = find_block_by_shape(d, SHAPE_ROD);
+    saved = rb->shape.rod.to;
+    rb->shape.rod.to = nullptr;
+    res |= expect_fcd_write_fails(d, "not in the design", "null rod to");
+    rb->shape.rod.to = saved;
+
+    block *wb = find_block_by_shape(d, SHAPE_WHEEL);
+    saved = wb->shape.wheel.center;
+    wb->shape.wheel.center = nullptr;
+    res |= expect_fcd_write_fails(d, "not in the design", "null wheel center");
+    wb->shape.wheel.center = saved;
+    saved = wb->shape.wheel.spokes[1];
+    wb->shape.wheel.spokes[1] = nullptr;
+    res |= expect_fcd_write_fails(d, "not in the design", "null wheel spoke");
+    wb->shape.wheel.spokes[1] = saved;
+
+    joint *orphan = new_joint(nullptr, 0.0, 0.0);
+    saved = wb->shape.wheel.inner[2];
+    wb->shape.wheel.inner[2] = orphan;
+    res |= expect_fcd_write_fails(d, "not in the design", "orphan wheel inner");
+    wb->shape.wheel.inner[2] = saved;
+    free(orphan);
+    free_design(d);
+  }
+  // 11. Wheel inner/radius mismatch and partially-NULL inner joints
   {
     design *d = load_shapes_design();
     block *wb = find_block_by_shape(d, SHAPE_WHEEL);
@@ -1584,8 +1622,12 @@ static int fcd_writer_rejects_bad_designs(arena *a) {
     wb->shape.wheel.radius = saved_r;
     joint *saved_inner0 = wb->shape.wheel.inner[0];
     wb->shape.wheel.inner[0] = nullptr;
-    res |= expect_fcd_write_fails(d, "partially missing", "partial inner");
+    res |= expect_fcd_write_fails(d, "partially missing", "partial inner 0");
     wb->shape.wheel.inner[0] = saved_inner0;
+    joint *saved_inner3 = wb->shape.wheel.inner[3];
+    wb->shape.wheel.inner[3] = nullptr;
+    res |= expect_fcd_write_fails(d, "partially missing", "partial inner 3");
+    wb->shape.wheel.inner[3] = saved_inner3;
     free_design(d);
   }
   return res;
