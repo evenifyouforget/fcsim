@@ -9,8 +9,8 @@ These say exactly what size everything has in the file. Wherever a rule says the
 ```
 // Fields are stored one after another, in the order they are written. No padding, no
 // alignment, no separators, no tags except those written out as fields.
-// u8 = 1 byte. u16 = 2 bytes. u32 = 4 bytes. i32 = 4 bytes. ff64 = 8 bytes.
-// All numbers are little-endian. An ff64 is the raw 8 bytes of a finite IEEE-754 double (NaN and +/-infinity make the file INVALID).
+// u8 = 1 byte. u16 = 2 bytes. u32 = 4 bytes. i32 = 4 bytes. f64 = 8 bytes.
+// All numbers are little-endian. An f64 is the raw 8 bytes of a finite IEEE-754 double.
 // T[n]        exactly n values of T in a row. The count is not stored (n is part of the spec).
 // vec<T>      count: u32 (4 bytes), then that many values of T.
 //             The count must fit in the rest of the file, otherwise the file is INVALID.
@@ -32,7 +32,7 @@ These say exactly what size everything has in the file. Wherever a rule says the
 
 A file is INVALID if it breaks any `check`, runs out of bytes, or has bytes left over after `crc32`.
 
-Values are deliberately not range-checked: a radius may be zero or negative, a rod may have the same joint at both ends, and coordinates may be huge. The file must be able to hold any design that can be loaded from XML or made in the editor, so a reader must not add range checks of its own. The only value rules are finite numbers (`ff64`) and the structural `check`s below.
+Values are deliberately not range-checked: a radius may be zero or negative, a rod may have the same joint at both ends, and coordinates may be huge. The file must be able to hold any design that can be loaded from XML or made in the editor, so a reader must not add range checks of its own. The only value rules are the structural `check`s below.
 
 ## The format
 
@@ -130,6 +130,12 @@ struct wheel {                          // 8 + 8 + 1 + 1 + 4 + 16 = 38 bytes, th
   derived owns = spokes ++ (inner if present)   // not center
   derived attached_to = [center]
 }
+
+struct ff64 {
+  value: f64
+
+  check is_finite(value) // not infinity, not nan
+}
 ```
 
 ## Reading a file into a design
@@ -138,7 +144,7 @@ Rods and wheels are attached to the joints named in `attached_to`, in the order 
 
 ## The text dump
 
-Every implementation can print an accepted file as text, so two implementations can be compared with a plain diff. Every ff64 is written as 16 lowercase hex digits of its 8 bytes read as a little-endian u64 (so 1.0 is `3ff0000000000000`). Every other number is written in decimal. The lines are, in this order, each ending with a single `\n`, with single spaces between items:
+Every implementation can print an accepted file as text, so two implementations can be compared with a plain diff. Every f64 is written as 16 lowercase hex digits of its 8 bytes read as a little-endian u64 (so 1.0 is `3ff0000000000000`). Every other number is written in decimal. The lines are, in this order, each ending with a single `\n`, with single spaces between items:
 
 ```
 fcd 1
