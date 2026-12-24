@@ -10,7 +10,7 @@ These say exactly what size everything has in the file. Wherever a rule says the
 // Fields are stored one after another, in the order they are written. No padding, no
 // alignment, no separators, no tags except those written out as fields.
 // u8 = 1 byte. u16 = 2 bytes. u32 = 4 bytes. i32 = 4 bytes. f64 = 8 bytes.
-// All numbers are little-endian. An f64 is the raw 8 bytes of a finite IEEE-754 double.
+// All numbers are little-endian. An f64 is the raw 8 bytes of a IEEE-754 double.
 // T[n]        exactly n values of T in a row. The count is not stored (n is part of the spec).
 // vec<T>      count: u32 (4 bytes), then that many values of T.
 //             The count must fit in the rest of the file, otherwise the file is INVALID.
