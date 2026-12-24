@@ -114,6 +114,7 @@ common_sources = [
     "src/arena_algorithm.cpp",
     "src/arena_graphics.cpp",
     "src/design_check.cpp",
+    "src/design_file.c",
     "src/export.cpp",
     "src/core.cpp",
     "src/gen.c",
@@ -162,6 +163,9 @@ linux_sources = [
 run_single_design_sources = [
     "src/run_single_design.cpp",
 ]
+fcd_tool_sources = [
+    "src/fcd_tool.cpp",
+]
 run_single_design_xml_sources = [
     "src/run_single_design_xml.cpp",
 ]
@@ -175,6 +179,7 @@ wasm_sources = [
 linux_sources_all = common_sources + linux_sources
 run_single_design_sources_all = common_sources + run_single_design_sources
 run_single_design_xml_sources_all = common_sources + run_single_design_xml_sources
+fcd_tool_sources_all = common_sources + fcd_tool_sources
 test_sources_all = stl_mock_sources + test_sources
 arena_test_sources_all = common_sources + ["test/arena_test_main.cpp"]
 wasm_sources_all = common_sources + stl_mock_sources + wasm_sources
@@ -447,6 +452,18 @@ build_with_variant(
     "build/run_single_design_xml/",
     run_single_design_xml_sources_all,
     target="run_single_design_xml",
+)
+build_with_variant(
+    run_single_design_env,
+    "build/fcd_tool/",
+    fcd_tool_sources_all,
+    target="fcd_tool",
+)
+build_with_variant(
+    arena_asan_env,
+    "build/fcd_tool_asan/",
+    fcd_tool_sources_all,
+    target="fcd_tool_asan",
 )
 build_with_variant(asan_env, "build/asan/", test_sources_all, target="stl_test_asan")
 build_with_variant(msan_env, "build/msan/", test_sources_all, target="stl_test_msan")

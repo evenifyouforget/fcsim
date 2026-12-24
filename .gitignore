@@ -4,6 +4,8 @@
 run_single_design
 run_single_design_fsin_emu
 run_single_design_xml
+fcd_tool
+fcd_tool_asan
 /fcsim*
 html/fcsim.wasm
 stl_test
