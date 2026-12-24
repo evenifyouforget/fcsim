@@ -4,15 +4,16 @@ Like test_design_file.py but the fuzzer is more evil
 from __future__ import annotations
 import abc
 import functools
-from collections.abc import Callable
+import importlib.util
+import math
 import random
 import struct
 import subprocess
 import sys
-import zlib
-import math
-from pathlib import Path
 import typing
+import zlib
+from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -25,10 +26,16 @@ XML_DESIGNS = sorted((ROOT / "test" / "designs").glob("*.xml"))
 RUST_BIN_ARGS = ["./fclib-rust"]
 RUST_BIN_DIR = ROOT / "fclib-rust" / "target" / "release"
 RUST_DATAERR = 65
-# tuned based on 100 level blocks and 100 design blocks -> 8694 randomizations, 9981 total weight
-# this should make about half the designs invalid
+# Tuned for 0..130 level blocks and 0..130 design blocks (UNCOMMON=100 gives O(1)
+# whole-file mutations ~1.4% each vs ~1/7000 per O(N) field roll, with
+# make_pf64 exponent capped at 308 so random floats don't accidentally overflow
+# into inf ~55% of the time). Measured on 500 seeds: mean_times_used=4344,
+# mean_total_weight=5698, mean_bytes=8849, 267/500 (53.4%) valid (262 nonempty)
+# and 233/500 invalid; on the 100 test seeds: 51/100 valid (50 nonempty).
 UNCOMMON = 100
-DEFAULT_PROBABILITY = 1 / 3000
+DEFAULT_PROBABILITY = 1 / 7000
+
+pytestmark = pytest.mark.usefixtures("build_rust_binary")
 
 T = typing.TypeVar("T", bound="Poisonable")
 U = typing.TypeVar("U", bound="Variant")
@@ -278,47 +285,6 @@ class DesignBlock(TaggedVariant[DesignShape]):
     pass
 
 
-class FrozenDesign(Poisonable):
-    def __init__(
-        self,
-        version: pu8,
-        magic: pbytes,
-        level_id: pi32,
-        build_area: Area,
-        goal_area: Area,
-        joints: pvec[Joint],
-        level_blocks: pvec[LevelBlock],
-        design_blocks: pvec[DesignBlock],
-        crc: pbytes,
-    ):
-        Poisonable.__init__(self, None)
-        self.version = version
-        self.magic = magic
-        self.level_id = level_id
-        self.build_area = build_area
-        self.goal_area = goal_area
-        self.joints = joints
-        self.level_blocks = level_blocks
-        self.design_blocks = design_blocks
-        self.crc = crc
-
-    def serialize_normally(self) -> bytes:
-        return b"".join(
-            value.serialize()
-            for value in (
-                self.version,
-                self.magic,
-                self.level_id,
-                self.build_area,
-                self.goal_area,
-                self.joints,
-                self.level_blocks,
-                self.design_blocks,
-                self.crc,
-            )
-        )
-
-
 class EasyRandom(random.Random):
     def __init__(self, *args, **kwargs):
         random.Random.__init__(self, *args, **kwargs)
@@ -348,7 +314,7 @@ def make_pbytes(rng: EasyRandom, value: bytes) -> pbytes:
         max_bytes = len(value) + 2
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
-    elif rng.with_probability(weight=UNCOMMON):
+    elif value and rng.with_probability(weight=UNCOMMON):
         # off by one value
         value_mut = bytearray(value)
         index = rng.randrange(len(value))
@@ -426,10 +392,24 @@ def make_pi32(rng: EasyRandom, value: int) -> pi32:
 
 
 def make_pf64(rng: EasyRandom) -> pf64:
-    try:
-        value = rng.uniform(-1, 1) * 10 ** rng.uniform(-325, 309)
-    except OverflowError:
-        value = rng.choice([-math.inf, math.inf])
+    if rng.random() < 0.01:
+        value = rng.choice(
+            [
+                0.0,
+                -0.0,
+                20.0,
+                math.nextafter(20.0, math.inf),
+                math.nextafter(20.0, -math.inf),
+                1e308,
+                -1e308,
+                5e-324,
+            ]
+        )
+    else:
+        try:
+            value = rng.uniform(-1, 1) * 10 ** rng.uniform(-325, 308)
+        except OverflowError:
+            value = rng.choice([-math.inf, math.inf])
     override_with = None
     if rng.with_probability(weight=1):
         # becomes empty string
@@ -441,8 +421,16 @@ def make_pf64(rng: EasyRandom) -> pf64:
         num_bytes = rng.randint(min_bytes, max_bytes)
         override_with = rng.randbytes(num_bytes)
     elif rng.with_probability(weight=1):
-        # nan
-        override_with = rng.choice([b"\xff\xff\xff\xff", pf64(math.nan)])
+        # nan / non-finite / truncated
+        override_with = rng.choice(
+            [
+                b"\xff\xff\xff\xff",
+                struct.pack("<Q", 0x7FF0000000000001),
+                pf64(math.inf),
+                pf64(-math.inf),
+                pf64(math.nan),
+            ]
+        )
     return pf64(value, override_with)
 
 
@@ -508,7 +496,7 @@ def make_pvec(
 
 
 def make_LevelBlock_pvec(rng: EasyRandom) -> pvec[LevelBlock]:
-    return make_pvec(rng, rng.randrange(1), make_LevelBlock)
+    return make_pvec(rng, rng.randint(0, 130), make_LevelBlock)
 
 
 def make_WheelDirection(rng: EasyRandom) -> WheelDirection:
@@ -530,22 +518,38 @@ def make_DesignBlock(tracker: RefJointTracker, rng: EasyRandom) -> DesignBlock:
     inner = None
     unowned_joints = []
     owned_joints = []
-    if kind == 0:
+    if actual_kind == 0:
         owned_joints = [RefJoint() for _ in range(5)]
+        if rng.with_probability(weight=2):
+            i, j = rng.sample(range(len(owned_joints)), 2)
+            owned_joints[j] = owned_joints[i]
         inner = DesignShape(parray([make_pf64(rng) for _ in range(5)] + owned_joints))
-    elif kind == 1 or kind == 2:
+    elif actual_kind in (1, 2):
         unowned_joints = [RefJoint() for _ in range(2)]
+        if rng.with_probability(weight=2):
+            unowned_joints[1] = unowned_joints[0]
         inner = DesignShape(parray([make_pf64(rng) for _ in range(8)] + unowned_joints))
     else:
         radius = make_pf64(rng)
         should_have_inner = radius.value > 20
         if rng.with_probability(weight=1):
             should_have_inner = not should_have_inner
-        owned_joints = [RefJoint() for _ in range(5)]
-        inner_joints = None
+        center_joint = RefJoint()
+        spoke_joints = [RefJoint() for _ in range(4)]
+        inner_joints = [RefJoint() for _ in range(4)] if should_have_inner else None
+        slots = [center_joint] + spoke_joints + (inner_joints or [])
+        if rng.with_probability(weight=2):
+            i, j = rng.sample(range(len(slots)), 2)
+            slots[j] = slots[i]
+        center_joint = slots[0]
+        spoke_joints = slots[1:5]
         if should_have_inner:
-            inner_joints = [RefJoint() for _ in range(4)]
-            owned_joints += owned_joints
+            inner_joints = slots[5:]
+        owned_joints = list(spoke_joints) + (inner_joints or [])
+        if rng.with_probability(weight=2):
+            owned_joints.append(center_joint)
+        else:
+            unowned_joints = [center_joint]
         inner_option = poption(
             make_pbool(rng, should_have_inner),
             (parray(inner_joints) if should_have_inner else None),
@@ -557,8 +561,9 @@ def make_DesignBlock(tracker: RefJointTracker, rng: EasyRandom) -> DesignBlock:
                     make_pf64(rng),
                     make_WheelDirection(rng),
                     make_pu8(rng, rng.randint(0, 1)),
+                    center_joint,
                 ]
-                + owned_joints
+                + spoke_joints
                 + [inner_option]
             )
         )
@@ -573,90 +578,75 @@ def make_DesignBlock_pvec(
     tracker: RefJointTracker, rng: EasyRandom
 ) -> pvec[DesignBlock]:
     return make_pvec(
-        rng, rng.randrange(1), functools.partial(make_DesignBlock, tracker)
+        rng, rng.randint(0, 130), functools.partial(make_DesignBlock, tracker)
     )
 
 
 def make_Joint_pvec(tracker: RefJointTracker, rng: EasyRandom) -> pvec[Joint]:
     """
-    Constructs a list of joints that is valid with high probability
+    Constructs a list of joints that is usually valid, while exercising shared
+    unowned joints as well as targeted ownership and bounds violations.
     """
-    actual_len_owned = len(tracker.owned_refjoint)
-    owned_refjoint_mut = list(tracker.owned_refjoint)
-    unowned_refjoint_mut = [
-        refjoint
-        for refjoint in tracker.all_refjoint
-        if refjoint not in owned_refjoint_mut
-    ]
-    if unowned_refjoint_mut and rng.with_probability(weight=UNCOMMON):
-        # pretend some or all of unowned joints are owned
-        owned_refjoint_mut += (
-            unowned_refjoint_mut
-            if rng.with_probability(0.5)
-            else unowned_refjoint_mut[: rng.randrange(len(unowned_refjoint_mut)) + 1]
-        )
-    owned_refjoint_shuffled = list(owned_refjoint_mut)
-    rng.shuffle(owned_refjoint_shuffled)
-    # assign initial indices (most of these are changed later)
-    for i, refjoint in enumerate(owned_refjoint_shuffled):
-        refjoint.index.value = i
-    rng.shuffle(owned_refjoint_shuffled)
-    if actual_len_owned >= 1 and rng.with_probability(weight=UNCOMMON):
-        # remove one refjoint so it never receives a correct index later
-        popped_refjoint = owned_refjoint_shuffled.pop()
-        if rng.with_probability(0.5):
-            # also make its index 1 higher than is possible
-            popped_refjoint.index.value = actual_len_owned
-    if actual_len_owned >= 3 and rng.with_probability(weight=UNCOMMON):
-        # remove two refjoint and double stack their index
-        popped_refjoint = owned_refjoint_shuffled.pop()
-        popped_refjoint_2 = owned_refjoint_shuffled.pop()
-        popped_refjoint_2.index.value = popped_refjoint.index.value
-    # actual joints can be anything at this point
-    canonical_order = (
-        [
-            refjoint
-            for refjoint in owned_refjoint_mut
-            if refjoint in owned_refjoint_shuffled
-        ]
-        if rng.with_probability(0.5)
-        else owned_refjoint_shuffled
+    owned_refs = list({id(r): r for r in tracker.owned_refjoint}.values())
+    owned_ids = {id(r) for r in owned_refs}
+    unowned_refs = list(
+        {id(r): r for r in tracker.all_refjoint if id(r) not in owned_ids}.values()
     )
-    num_joints_generated = num_joints_range_stop = len(canonical_order)
-    num_joints_range_stop = max(1, num_joints_range_stop)
+
+    min_extra = 1 if (unowned_refs and not owned_refs) else 0
+    extra_free = (
+        rng.randint(min_extra, min(len(unowned_refs), max(4, len(unowned_refs) // 4)))
+        if len(unowned_refs) >= min_extra
+        else 0
+    )
+    num_valid_joints = len(owned_refs) + extra_free
+
+    perm = list(range(num_valid_joints))
+    rng.shuffle(perm)
+    for refjoint, idx in zip(owned_refs, perm[: len(owned_refs)]):
+        refjoint.index.value = idx
+
+    extra_indices = perm[len(owned_refs) :]
+    rng.shuffle(unowned_refs)
+    for i, refjoint in enumerate(unowned_refs):
+        if i < len(extra_indices):
+            refjoint.index.value = extra_indices[i]
+        else:
+            refjoint.index.value = rng.randrange(num_valid_joints)
+
+    num_joints_generated = num_valid_joints
     if rng.with_probability(weight=UNCOMMON):
-        # becomes shorter or longer
+        # unused joint or truncated joint table
         num_joints_generated = rng.randint(
             max(0, num_joints_generated - 2), num_joints_generated + 2
         )
+    if len(owned_refs) >= 2 and rng.with_probability(weight=UNCOMMON):
+        # duplicate owned joint
+        a, b = rng.sample(owned_refs, 2)
+        b.index.value = a.index.value
+    if tracker.all_refjoint and rng.with_probability(weight=UNCOMMON):
+        # out-of-range joint ref
+        bad_ref = rng.choice(tracker.all_refjoint)
+        bad_ref.index.value = rng.choice(
+            [num_joints_generated, num_joints_generated + 1, 2**32 - 1]
+        )
+
     joints = make_pvec(rng, num_joints_generated, make_Joint)
-    # unowned joints can be anything
-    num_joints_range_start = 0
-    if rng.with_probability(weight=UNCOMMON):
-        # the range is much smaller
-        num_joints_range_stop = int(rng.random() * num_joints_range_stop)
-        num_joints_range_start = max(
-            0, min(num_joints_range_stop - 1, int(num_joints_range_stop * rng.random()))
-        )
-        num_joints_range_stop = max(num_joints_range_start + 1, num_joints_range_stop)
-    for refjoint in tracker.all_refjoint:
-        refjoint.index.value = rng.randrange(
-            num_joints_range_start, num_joints_range_stop
-        )
-    # reindex all the joints
-    for i, refjoint in enumerate(canonical_order):
-        refjoint.index.value = i
-    # let some refjoints get poisoned anyway
-    for refjoint in tracker.all_refjoint:
+    for refjoint in {id(r): r for r in tracker.all_refjoint}.values():
         refjoint.override_with = make_RefJoint(rng, refjoint.index.value)
     return joints
 
 
 def make_fcd_blob(rng: EasyRandom) -> bytes:
+    level_id = (
+        rng.choice([-(2**31), -1, 0, 2**31 - 1])
+        if rng.with_probability(weight=UNCOMMON)
+        else rng.randint(-9999999, 99999999)
+    )
     parts = [
         make_pbytes(rng, b"FCDS"),
         make_pu16(rng, 1),
-        make_pi32(rng, rng.randint(-9999999, 99999999)),
+        make_pi32(rng, level_id),
         make_Area(rng),
         make_Area(rng),
     ]
@@ -689,12 +679,46 @@ def rust_agree(tmp_path, fcd: Path):
         assert r.returncode == 0, r.stderr
         rust_output = r.stdout.decode("utf-8")
         assert c.stdout == rust_output
-    if c.returncode == 1:
+    else:
         # Ref should also reject
         assert p.returncode == 1, p.stderr
+        assert c.stdout == "" and p.stdout == ""
         # Rust should also reject
         assert r.returncode == RUST_DATAERR, r.stderr
-        # pytest.skip("uncomment this to make invalid files show differently in results")
+        assert r.stdout == b""
+
+
+def test_evil_fuzzer_hits_valid_and_invalid_nonempty_designs():
+    """Guard against fuzzer regressions that collapse everything to empty or invalid."""
+    spec = importlib.util.spec_from_file_location("fcd_ref", REF)
+    assert spec and spec.loader
+    fcd_ref = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fcd_ref)
+
+    valid_nonempty = 0
+    invalid = 0
+    seen_box = seen_rod = seen_wheel = seen_level = False
+    for seed in range(50):
+        blob = make_fcd_blob(EasyRandom(seed))
+        try:
+            parsed = fcd_ref.parse(blob)
+        except fcd_ref.Bad:
+            invalid += 1
+            continue
+        if parsed["level_blocks"]:
+            seen_level = True
+        if parsed["design_blocks"]:
+            valid_nonempty += 1
+            for blk in parsed["design_blocks"]:
+                if blk[0] == "goal_box":
+                    seen_box = True
+                elif blk[0] == "rod":
+                    seen_rod = True
+                elif blk[0] == "wheel":
+                    seen_wheel = True
+    assert valid_nonempty >= 10
+    assert invalid >= 10
+    assert seen_box and seen_rod and seen_wheel and seen_level
 
 
 @pytest.mark.parametrize("seed", range(100))

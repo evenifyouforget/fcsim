@@ -16,7 +16,9 @@ extern "C" {
 
 /* Writes the design as a .fcd file. Returns a malloc'd buffer and sets *len,
  * or returns NULL and writes a reason to `err` when the design can't be
- * represented (a block refers to a joint that is not in the joint list). */
+ * represented or when the written file is rejected by design_from_fcd (e.g.
+ * non-finite numbers, unused or double-owned joints, wheel inner/radius
+ * mismatch). */
 uint8_t *design_to_fcd(struct design *design, size_t *len,
                        char err[FCD_ERR_MAX]);
 

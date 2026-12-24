@@ -37,8 +37,9 @@ static bool read_file(const char *path, std::vector<uint8_t> &out) {
   size_t n;
   while ((n = fread(buf, 1, sizeof buf, f)) > 0)
     out.insert(out.end(), buf, buf + n);
+  bool ok = !ferror(f);
   fclose(f);
-  return true;
+  return ok;
 }
 
 static bool write_file(const char *path, const uint8_t *data, size_t len) {
@@ -68,7 +69,6 @@ static int index_of(design *d, joint *j) {
 // The text dump of the spec.
 static std::string dump_design(design *d) {
   std::string s = "fcd 1\n";
-  char buf[256];
   s += "level_id " + std::to_string(d->level_id) + "\n";
   for (int a = 0; a < 2; a++) {
     area &ar = a == 0 ? d->build_area : d->goal_area;
@@ -144,7 +144,6 @@ static std::string dump_design(design *d) {
       s += "\n";
     }
   }
-  (void)buf;
   return s;
 }
 
@@ -189,6 +188,7 @@ static design *load_ftlib(const char *path) {
     if (fscanf(f, "%d %d %lf %lf %lf %lf %lf %d %d", &type_id, &id, &x, &y, &w,
                &h, &angle, &j1, &j2) != 9) {
       fclose(f);
+      xml_free(&level);
       return nullptr;
     }
     xml_block *b = (xml_block *)calloc(1, sizeof *b);
@@ -225,6 +225,7 @@ static design *load_ftlib(const char *path) {
       fscanf(f, "%lf %lf %lf %lf", &level.end.position.x, &level.end.position.y,
              &level.end.width, &level.end.height) != 4) {
     fclose(f);
+    xml_free(&level);
     return nullptr;
   }
   fclose(f);
@@ -298,10 +299,14 @@ static int check_design(design *d) {
   return status;
 }
 
+static void print_usage() {
+  fprintf(stderr, "usage: fcd_tool dump|xml-dump|ftlib-dump|from-xml|"
+                  "from-ftlib|reencode|check-xml|check-ftlib IN [OUT]\n");
+}
+
 int main(int argc, char **argv) {
   if (argc < 3) {
-    fprintf(stderr, "usage: fcd_tool dump|xml-dump|ftlib-dump|from-xml|"
-                    "from-ftlib|reencode IN [OUT]\n");
+    print_usage();
     return 2;
   }
   std::string cmd = argv[1];
@@ -326,8 +331,10 @@ int main(int argc, char **argv) {
     status = check_design(d);
   else if (argc >= 4)
     status = write_design(d, argv[3]);
-  else
+  else {
+    print_usage();
     status = 2;
+  }
   free_design(d);
   return status;
 }

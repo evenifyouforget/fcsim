@@ -79,6 +79,9 @@ impl FCSerialize for f64 {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
+        if !self.is_finite() {
+            return Err(FcError::F64NotFinite);
+        }
         buffer.extend_from_slice(&self.to_le_bytes());
         Ok(())
     }
@@ -319,7 +322,8 @@ impl FCSerialize for DesignBlock {
                     angle,
                     spin,
                     is_goal,
-                    core_joints,
+                    center,
+                    spokes,
                     optional_joints
                 );
                 // compile error on type inference if you don't do this
@@ -333,7 +337,8 @@ impl FCSerialize for DesignBlock {
                     angle,
                     spin,
                     is_goal,
-                    core_joints,
+                    center,
+                    spokes,
                     optional_joints,
                 }
             }
@@ -380,7 +385,8 @@ impl FCSerialize for DesignBlock {
                 angle,
                 spin,
                 is_goal,
-                core_joints,
+                center,
+                spokes,
                 optional_joints,
             } => {
                 write_multiple!(
@@ -389,7 +395,8 @@ impl FCSerialize for DesignBlock {
                     angle,
                     spin,
                     is_goal,
-                    core_joints,
+                    center,
+                    spokes,
                     optional_joints
                 );
             }
@@ -432,67 +439,56 @@ impl FCSerialize for FrozenDesign {
             return Err(FcError::Crc32Mismatch);
         }
         // joint checks
-        // repeating the same check code 3 times is ugly,
-        // but they all need to borrow joint_used and joint_owned mutably,
-        // so I didn't see a better way.
         let joints_len = joints.len();
         let mut joint_used = vec![false; joints_len];
-        let mut joint_owned = vec![0; joints_len];
+        let mut joint_owned = vec![false; joints_len];
 
-        let joint_to_index = move |joint: &RefJoint| {
+        let mut mark_used = |joint: &RefJoint| -> FcResult<usize> {
             let index = usize::try_from(joint.index)?;
             if index >= joints_len {
                 return Err(FcError::JointRefIndexOutOfRange);
             }
+            joint_used[index] = true;
             Ok(index)
         };
 
         for block in &design_blocks {
-            match &block.shape {
-                DesignShape::GoalRect { joints, .. } => {
-                    for joint in joints {
-                        let index = joint_to_index(joint)?;
-                        joint_used[index] = true;
-                        joint_owned[index] += 1;
-                    }
-                }
+            let (owned, extra_owned): (&[RefJoint], &[RefJoint]) = match &block.shape {
+                DesignShape::GoalRect { joints, .. } => (joints, &[]),
                 DesignShape::Rod {
                     left_joint,
                     right_joint,
                     ..
                 } => {
-                    for joint in [left_joint, right_joint] {
-                        let index = joint_to_index(joint)?;
-                        joint_used[index] = true;
-                    }
+                    mark_used(left_joint)?;
+                    mark_used(right_joint)?;
+                    (&[], &[])
                 }
                 DesignShape::Wheel {
-                    core_joints,
+                    center,
+                    spokes,
                     optional_joints,
                     ..
                 } => {
-                    for joint in core_joints
-                        .iter()
-                        .chain(optional_joints.iter().flat_map(|arr| arr.iter()))
-                    {
-                        let index = joint_to_index(joint)?;
-                        joint_used[index] = true;
-                        joint_owned[index] += 1;
-                    }
+                    mark_used(center)?;
+                    let inner: &[RefJoint] = match optional_joints.as_ref() {
+                        Some(arr) => arr,
+                        None => &[],
+                    };
+                    (spokes, inner)
                 }
+            };
+            for joint in owned.iter().chain(extra_owned) {
+                let index = mark_used(joint)?;
+                if joint_owned[index] {
+                    return Err(FcError::JointOwnedMultipleTimes);
+                }
+                joint_owned[index] = true;
             }
         }
         // joint constraint check: every joint is used
-        for is_joint_used in joint_used {
-            if !is_joint_used {
-                return Err(FcError::JointWasNotUsed);
-            }
-        }
-        // joint constraint check: every joint is owned at most once
-        for joint_owned_times in joint_owned {
-            if joint_owned_times > 1 {
-                return Err(FcError::JointOwnedMultipleTimes);
-            }
+        if !joint_used.into_iter().all(|used| used) {
+            return Err(FcError::JointWasNotUsed);
         }
         Ok(FrozenDesign {
             level_id,
@@ -505,6 +501,7 @@ impl FCSerialize for FrozenDesign {
     }
 
     fn write(&self, buffer: &mut Vec<u8>) -> FcResult<()> {
+        let start_of_file = buffer.len();
         MAGIC.write(buffer)?;
         let version: u16 = 1;
         version.write(buffer)?;
@@ -518,10 +515,312 @@ impl FCSerialize for FrozenDesign {
             level_blocks,
             design_blocks
         );
-        let checksum = crc32fast::hash(&buffer[..]);
+        let checksum = crc32fast::hash(&buffer[start_of_file..]);
         checksum.write(buffer)?;
         Ok(())
     }
 }
 
 const MAGIC: [u8; 4] = *b"FCDS";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text_format::FCTextFormat;
+
+    fn sample_area(base: f64) -> Area {
+        Area {
+            center: Position {
+                x: base,
+                y: base + 1.0,
+            },
+            size: RectSize {
+                width: base + 2.0,
+                height: base + 3.0,
+            },
+        }
+    }
+
+    fn make_joints(n: usize) -> Vec<Joint> {
+        (0..n)
+            .map(|i| Joint {
+                position: Position {
+                    x: i as f64,
+                    y: -(i as f64),
+                },
+            })
+            .collect()
+    }
+
+    fn make_wheel(
+        radius: f64,
+        center: u32,
+        spokes: [u32; 4],
+        inner: Option<[u32; 4]>,
+    ) -> DesignBlock {
+        DesignBlock {
+            kind: 3,
+            shape: DesignShape::Wheel {
+                radius,
+                angle: 0.0,
+                spin: WheelDirection::Neutral,
+                is_goal: false,
+                center: RefJoint { index: center },
+                spokes: spokes.map(|index| RefJoint { index }),
+                optional_joints: inner.map(|arr| arr.map(|index| RefJoint { index })),
+            },
+        }
+    }
+
+    fn make_goal_box(joints: [u32; 5]) -> DesignBlock {
+        DesignBlock {
+            kind: 0,
+            shape: DesignShape::GoalRect {
+                center: Position { x: 1.0, y: 2.0 },
+                size: RectSize {
+                    width: 10.0,
+                    height: 20.0,
+                },
+                angle: 0.0,
+                joints: joints.map(|index| RefJoint { index }),
+            },
+        }
+    }
+
+    fn make_rod(kind: u8, from: u32, to: u32) -> DesignBlock {
+        DesignBlock {
+            kind,
+            shape: DesignShape::Rod {
+                center: Position { x: 0.0, y: 0.0 },
+                length: 10.0,
+                angle: 0.0,
+                left_end: Position { x: -5.0, y: 0.0 },
+                right_end: Position { x: 5.0, y: 0.0 },
+                left_joint: RefJoint { index: from },
+                right_joint: RefJoint { index: to },
+            },
+        }
+    }
+
+    fn make_design(njoints: usize, design_blocks: Vec<DesignBlock>) -> FrozenDesign {
+        FrozenDesign {
+            level_id: -1,
+            build_area: sample_area(0.0),
+            goal_area: sample_area(10.0),
+            joints: make_joints(njoints),
+            level_blocks: vec![],
+            design_blocks,
+        }
+    }
+
+    fn encode_design(design: &FrozenDesign) -> Vec<u8> {
+        let mut buf = Vec::new();
+        design.write(&mut buf).expect("sample design should encode");
+        buf
+    }
+
+    fn decode_bytes(bytes: &[u8]) -> FcResult<FrozenDesign> {
+        let mut pos = 0;
+        let d = FrozenDesign::read(&mut pos, bytes)?;
+        if pos != bytes.len() {
+            return Err(FcError::NotEnoughBytes);
+        }
+        Ok(d)
+    }
+
+    #[test]
+    fn primitive_roundtrip_and_errors() {
+        for &val in &[-0.0_f64, 0.0, f64::from_bits(1), f64::MAX, f64::MIN] {
+            let mut buf = Vec::new();
+            val.write(&mut buf).unwrap();
+            let mut pos = 0;
+            let decoded = f64::read(&mut pos, &buf).unwrap();
+            assert_eq!(decoded.to_bits(), val.to_bits());
+        }
+        for &bad in &[
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+            f64::from_bits(0x7FF0_0000_0000_0001),
+        ] {
+            let mut buf = Vec::new();
+            assert!(matches!(bad.write(&mut buf), Err(FcError::F64NotFinite)));
+            let raw = bad.to_le_bytes();
+            let mut pos = 0;
+            assert!(matches!(
+                f64::read(&mut pos, &raw),
+                Err(FcError::F64NotFinite)
+            ));
+        }
+
+        let mut pos = 0;
+        assert!(matches!(
+            bool::read(&mut pos, &[2]),
+            Err(FcError::IntCastOutOfRange(_))
+        ));
+        let mut pos = 0;
+        assert!(matches!(
+            WheelDirection::read(&mut pos, &[3]),
+            Err(FcError::WheelDirectionTooBig)
+        ));
+
+        let mut pos = 0;
+        let mut level_bad = vec![4_u8];
+        level_bad.extend_from_slice(&0.0_f64.to_le_bytes());
+        level_bad.extend_from_slice(&0.0_f64.to_le_bytes());
+        assert!(matches!(
+            LevelBlock::read(&mut pos, &level_bad),
+            Err(FcError::LevelBlockKindTooBig)
+        ));
+
+        let huge_count = u32::MAX.to_le_bytes();
+        let mut pos = 0;
+        assert!(matches!(
+            Vec::<Joint>::read(&mut pos, &huge_count),
+            Err(FcError::NotEnoughBytes)
+        ));
+    }
+
+    #[test]
+    fn wheel_center_is_attached_not_owned() {
+        // Two wheels sharing a free center joint (joint 0) must be accepted.
+        let shared = make_design(
+            9,
+            vec![
+                make_wheel(10.0, 0, [1, 2, 3, 4], None),
+                make_wheel(10.0, 0, [5, 6, 7, 8], None),
+            ],
+        );
+        let bytes = encode_design(&shared);
+        assert_eq!(decode_bytes(&bytes).unwrap(), shared);
+
+        // A wheel centered on a joint owned by a goal_box must also be accepted.
+        let owned_center = make_design(
+            9,
+            vec![
+                make_goal_box([0, 1, 2, 3, 4]),
+                make_wheel(10.0, 1, [5, 6, 7, 8], None),
+            ],
+        );
+        let bytes = encode_design(&owned_center);
+        assert_eq!(decode_bytes(&bytes).unwrap(), owned_center);
+    }
+
+    #[test]
+    fn joint_ownership_and_usage_rules() {
+        type ErrorCase = (FrozenDesign, fn(&FcError) -> bool);
+        let cases: Vec<ErrorCase> = vec![
+            // unused joint (joint 2 not referenced)
+            (make_design(3, vec![make_rod(1, 0, 1)]), |e| {
+                matches!(e, FcError::JointWasNotUsed)
+            }),
+            // duplicate own within a single goal_box
+            (make_design(4, vec![make_goal_box([0, 0, 1, 2, 3])]), |e| {
+                matches!(e, FcError::JointOwnedMultipleTimes)
+            }),
+            // duplicate own within a single wheel (spokes)
+            (
+                make_design(4, vec![make_wheel(10.0, 0, [1, 1, 2, 3], None)]),
+                |e| matches!(e, FcError::JointOwnedMultipleTimes),
+            ),
+            // duplicate own within a single wheel (spoke == inner)
+            (
+                make_design(
+                    8,
+                    vec![make_wheel(25.0, 0, [1, 2, 3, 4], Some([4, 5, 6, 7]))],
+                ),
+                |e| matches!(e, FcError::JointOwnedMultipleTimes),
+            ),
+            // duplicate own across two blocks
+            (
+                make_design(
+                    9,
+                    vec![
+                        make_goal_box([0, 1, 2, 3, 4]),
+                        make_wheel(10.0, 5, [4, 6, 7, 8], None),
+                    ],
+                ),
+                |e| matches!(e, FcError::JointOwnedMultipleTimes),
+            ),
+            // out-of-range joint ref
+            (make_design(1, vec![make_rod(1, 0, 1)]), |e| {
+                matches!(e, FcError::JointRefIndexOutOfRange)
+            }),
+        ];
+
+        for (design, check_err) in cases {
+            let bytes = encode_design(&design);
+            let err = decode_bytes(&bytes).expect_err("expected error");
+            assert!(check_err(&err), "unexpected error {err:?} for {design:?}");
+        }
+    }
+
+    #[test]
+    fn wheel_radius_and_framing_checks() {
+        // radius > 20 without inner
+        let missing_inner = encode_design(&make_design(
+            5,
+            vec![make_wheel(25.0, 0, [1, 2, 3, 4], None)],
+        ));
+        assert!(matches!(
+            decode_bytes(&missing_inner),
+            Err(FcError::WheelInnerJointConstraintViolated)
+        ));
+
+        // radius == 20 with inner
+        let unexpected_inner = encode_design(&make_design(
+            9,
+            vec![make_wheel(20.0, 0, [1, 2, 3, 4], Some([5, 6, 7, 8]))],
+        ));
+        assert!(matches!(
+            decode_bytes(&unexpected_inner),
+            Err(FcError::WheelInnerJointConstraintViolated)
+        ));
+
+        // bad magic, bad version, bad CRC
+        let good = encode_design(&make_design(0, vec![]));
+        let mut bad_magic = good.clone();
+        bad_magic[0] = b'X';
+        assert!(matches!(
+            decode_bytes(&bad_magic),
+            Err(FcError::MagicBytesDoNotMatch)
+        ));
+
+        let mut bad_version = good[..good.len() - 4].to_vec();
+        bad_version[4] = 2;
+        let crc = crc32fast::hash(&bad_version);
+        bad_version.extend_from_slice(&crc.to_le_bytes());
+        assert!(matches!(
+            decode_bytes(&bad_version),
+            Err(FcError::VersionTooBig)
+        ));
+
+        let mut bad_crc = good.clone();
+        *bad_crc.last_mut().unwrap() ^= 1;
+        assert!(matches!(
+            decode_bytes(&bad_crc),
+            Err(FcError::Crc32Mismatch)
+        ));
+    }
+
+    #[test]
+    fn write_with_non_empty_buffer_prefix_computes_local_crc() {
+        let design = make_design(2, vec![make_rod(2, 0, 1)]);
+        let mut buf = vec![0xAA, 0xBB, 0xCC];
+        design.write(&mut buf).unwrap();
+        let mut pos = 3;
+        let decoded = FrozenDesign::read(&mut pos, &buf).unwrap();
+        assert_eq!(pos, buf.len());
+        assert_eq!(decoded, design);
+    }
+
+    #[test]
+    fn text_format_renders_expected_lines() {
+        let design = make_design(0, vec![]);
+        let mut out = Vec::new();
+        design.to_fc_text(&mut out).unwrap();
+        let s = String::from_utf8(out).unwrap();
+        assert!(s.starts_with("fcd 1\nlevel_id -1\nbuild_area "));
+        assert!(s.ends_with("joints 0\nlevel_blocks 0\ndesign_blocks 0\n"));
+    }
+}
