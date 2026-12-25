@@ -1221,7 +1221,8 @@ void victory_overlay_draw(struct arena *the_arena) {
   double text_scale = std::max(vh / 50, 4.0f);
 
   double grid_start_x = 0;
-  double grid_start_y = - animation_squares_offset * square_px - vw * 0.1 - vh * 0.1;
+  double grid_start_y =
+      -animation_squares_offset * square_px - vw * 0.1 - vh * 0.1;
 
   int shift_multiples = (int)((vh - grid_start_y) / square_px) + 2;
   double shift = shift_multiples * square_px;
