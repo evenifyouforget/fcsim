@@ -511,7 +511,7 @@ void mouse_up_move(struct arena *arena);
 bool ui_hide_all = false;
 
 // called from main.js
-void set_ui_hide_all_flag(int should_ui_hide_all) {
+extern "C" void set_ui_hide_all_flag(int should_ui_hide_all) {
   ui_hide_all = should_ui_hide_all;
 }
 

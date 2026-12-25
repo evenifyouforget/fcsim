@@ -1111,7 +1111,7 @@ void draw_ui(arena *arena) {
 
   block_graphics_draw(graphics, &arena->view, false);
 
-  if (ui_hide_all) {
+  if (!ui_hide_all) {
     draw_tick_counter(arena);
   }
 
