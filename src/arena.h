@@ -115,6 +115,10 @@ struct arena {
   void *ui_buttons; // actual type: ui_button_collection*
   bool ui_toolbar_opened;
   bool ui_speedbar_opened;
+
+  // first time victory animation
+  bool first_time_victory_triggered;
+  double first_time_victory_timestamp_ms;
 };
 
 extern bool ui_hide_all;
