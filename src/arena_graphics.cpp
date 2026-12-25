@@ -1193,7 +1193,7 @@ void victory_overlay_draw(struct arena *the_arena) {
   float vh = the_arena->view.height;
 
   // about 20px on 1080p, but adjusts dynamically
-  double square_px = std::max(10.0, (vw + vh) / 150);
+  double square_px = std::max(10.0, (double)(vw + vh) / 150);
 
   if (!the_arena->first_time_victory_triggered) {
     return;
