@@ -1187,22 +1187,25 @@ static void draw_hit_test_crosshairs(struct arena *arena) {
 
 // Shift+H not hiding this is intentional
 void victory_overlay_draw(struct arena *the_arena) {
-  constexpr uint32_t z_offset = 4;
-
-  float vw = the_arena->view.width;
-  float vh = the_arena->view.height;
-
-  // about 20px on 1080p, but adjusts dynamically
-  double square_px = std::max(10.0, (double)(vw + vh) / 150);
+  constexpr int z_offset = 0;
 
   if (!the_arena->first_time_victory_triggered) {
     return;
   }
 
+  float vw = the_arena->view.width;
+  float vh = the_arena->view.height;
+  if (vw <= 0 || vh <= 0) {
+    return;
+  }
+
+  // about 20px on 1080p, but adjusts dynamically
+  double square_px = std::max(10.0, (double)(vw + vh) / 150);
+
   double current_time_ms = time_precise_ms();
   double animation_time_ms =
       current_time_ms - the_arena->first_time_victory_timestamp_ms;
-  if (animation_time_ms > 10000) {
+  if (!(animation_time_ms >= 0.0 && animation_time_ms <= 10000.0)) {
     return;
   }
 
@@ -1219,10 +1222,19 @@ void victory_overlay_draw(struct arena *the_arena) {
       10 * animation_scale * (animation_time_u - 0.5);
 
   double text_scale = std::max(vh / 50, 4.0f);
+  double text_y = vh * 0.4;
+  double text_x = vw * 0.3 + animation_squares_offset * square_px * 3;
 
   double grid_start_x = 0;
   double grid_start_y =
       -animation_squares_offset * square_px - vw * 0.1 - vh * 0.1;
+
+  // Both the strip's leftmost edge (x = y - grid_start_y >= -grid_start_y for y
+  // >= 0) and the "VICTORY" text have exited past the right edge of the
+  // viewport.
+  if (-grid_start_y > vw && text_x > vw) {
+    return;
+  }
 
   int shift_multiples = (int)((vh - grid_start_y) / square_px) + 2;
   double shift = shift_multiples * square_px;
@@ -1268,9 +1280,6 @@ void victory_overlay_draw(struct arena *the_arena) {
     grid_start_y -= square_px;
     grid_start_x -= square_px;
   }
-
-  double text_y = vh * 0.4;
-  double text_x = vw * 0.3 + animation_squares_offset * square_px * 3;
 
   draw_text_default(the_arena, "VICTORY", text_x, text_y, text_scale);
   block_graphics_draw(graphics, &the_arena->view, false);
