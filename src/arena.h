@@ -118,6 +118,7 @@ struct arena {
 };
 
 extern bool ui_hide_all;
+void set_ui_hide_all_flag(int should_ui_hide_all);
 
 // used to detect design merges
 extern int num_times_init_called;
@@ -163,6 +164,8 @@ extern GLuint joint_program;
 extern GLuint joint_program_coord_attrib;
 
 // c++ compat
+void ui_buttons_init(struct arena *ar);
+void regenerate_ui_buttons(struct arena *arena);
 void block_graphics_init(struct arena *ar);
 void arena_move_init(struct arena *arena);
 void arena_hit_test_init(struct arena *arena);

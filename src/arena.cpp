@@ -653,6 +653,13 @@ void arena_key_down_event(struct arena *arena, int key) {
       }
     }
     break;
+#ifndef __wasm__
+  case 43: /* H */
+    if (arena->shift && !arena->ctrl) {
+      ui_hide_all = !ui_hide_all;
+    }
+    break;
+#endif
   }
 
   update_tool(arena);
