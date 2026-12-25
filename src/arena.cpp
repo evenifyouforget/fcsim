@@ -508,6 +508,13 @@ void change_speed_preset(struct arena *arena, int preset_index) {
 void mouse_up_new_block(struct arena *arena);
 void mouse_up_move(struct arena *arena);
 
+bool ui_hide_all = false;
+
+// called from main.js
+void set_ui_hide_all_flag(int should_ui_hide_all) {
+  ui_hide_all = should_ui_hide_all;
+}
+
 bool is_running(struct arena *arena) {
   switch (arena->state) {
   case STATE_RUNNING:
@@ -586,12 +593,6 @@ void arena_key_down_event(struct arena *arena, int key) {
     break;
   case 54: /* C */
     arena->tool_hidden = TOOL_CCW_WHEEL;
-    break;
-  case 43: /* H */
-    if (arena->ctrl && arena->shift) {
-      // hide/unhide all overlays
-      arena->ui_hide_all ^= 1; // toggle
-    }
     break;
   case 10: /* 1 */
     change_speed_preset(arena, 1);

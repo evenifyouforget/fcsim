@@ -115,8 +115,9 @@ struct arena {
   void *ui_buttons; // actual type: ui_button_collection*
   bool ui_toolbar_opened;
   bool ui_speedbar_opened;
-  bool ui_hide_all;
 };
+
+extern bool ui_hide_all;
 
 // used to detect design merges
 extern int num_times_init_called;
