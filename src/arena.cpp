@@ -588,7 +588,7 @@ void arena_key_down_event(struct arena *arena, int key) {
     arena->tool_hidden = TOOL_CCW_WHEEL;
     break;
   case 43: /* H */
-    if(arena->ctrl && arena->shift) {
+    if (arena->ctrl && arena->shift) {
       // hide/unhide all overlays
       arena->ui_hide_all ^= 1; // toggle
     }

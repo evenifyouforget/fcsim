@@ -692,7 +692,7 @@ void regenerate_ui_buttons(arena *arena) {
   ui_button_collection *all_buttons = (ui_button_collection *)arena->ui_buttons;
   all_buttons->buttons.clear();
 
-  if(arena->ui_hide_all) {
+  if (arena->ui_hide_all) {
     return;
   }
 
@@ -1111,10 +1111,10 @@ void draw_ui(arena *arena) {
 
   block_graphics_draw(graphics, &arena->view, false);
 
-  if(!arena->ui_hide_all) {
+  if (!arena->ui_hide_all) {
     draw_tick_counter(arena);
   }
-  
+
   // if(arena->ui_hide_all)
   // UI buttons are already disabled in regenerate_ui_buttons()
   // which is better since that automatically disables clicking as well
