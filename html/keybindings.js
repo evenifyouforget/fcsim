@@ -54,8 +54,6 @@ const KEYBINDINGS = [
   },
   {
     section: "Overlay",
-    bindings: [
-      { key: "Shift + H", description: "Toggle all overlays" },
-    ],
+    bindings: [{ key: "Shift + H", description: "Toggle all overlays" }],
   },
 ];
