@@ -1188,7 +1188,12 @@ static void draw_hit_test_crosshairs(struct arena *arena) {
 // Shift+H not hiding this is intentional
 void victory_overlay_draw(struct arena *the_arena) {
   constexpr uint32_t z_offset = 4;
-  constexpr double square_px = 20;
+
+  float vw = the_arena->view.width;
+  float vh = the_arena->view.height;
+
+  // about 20px on 1080p, but adjusts dynamically
+  double square_px = std::max(10.0, (vw + vh) / 150);
 
   if (!the_arena->first_time_victory_triggered) {
     return;
@@ -1212,9 +1217,6 @@ void victory_overlay_draw(struct arena *the_arena) {
       30.0 * std::max(0.0, 0.2 - animation_time_u);
   double animation_squares_offset =
       10 * animation_scale * (animation_time_u - 0.5);
-
-  float vw = the_arena->view.width;
-  float vh = the_arena->view.height;
 
   double text_scale = std::max(vh / 50, 4.0f);
 
