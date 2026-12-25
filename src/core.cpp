@@ -51,7 +51,9 @@ void init(char *xml, int len, int expect_checksum) {
   the_arena.design.expect_checksum = expect_checksum;
 }
 
-int get_main_design_checksum() { return the_arena.design.actual_checksum; }
+int get_main_design_checksum() {
+  return recalculate_design_checksum(&the_arena.design);
+}
 
 char *do_export(char *user, char *name, char *desc) {
   return export_design(&the_arena.design, user, name, desc);

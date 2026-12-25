@@ -516,6 +516,9 @@ static void block_graphics_add_block(struct block_graphics *graphics,
 void block_graphics_push_and_bind(block_graphics *graphics) {
   // layers are ready
   graphics->push_all_layers();
+  if (graphics->_triangle_cnt == 0 || graphics->_vertex_cnt == 0) {
+    return;
+  }
 
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, graphics->_index_buffer);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
@@ -558,6 +561,9 @@ void block_graphics_reset(arena *arena, struct design *design) {
 void block_graphics_draw(struct block_graphics *graphics, struct view *view,
                          bool use_world_transform = true) {
   block_graphics_push_and_bind(graphics);
+  if (graphics->_triangle_cnt == 0 || graphics->_vertex_cnt == 0) {
+    return;
+  }
 
   glUseProgram(block_program);
 
@@ -688,7 +694,7 @@ void on_button_clicked(arena *arena, ui_button_single &button) {
   }
 }
 
-void regenerate_ui_buttons(arena *arena) {
+extern "C" void regenerate_ui_buttons(struct arena *arena) {
   ui_button_collection *all_buttons = (ui_button_collection *)arena->ui_buttons;
   all_buttons->buttons.clear();
 
@@ -941,6 +947,19 @@ float draw_text_default(arena *arena, std::string text, float x, float y,
   return x + FONT_X_INCREMENT * scale * text.size();
 }
 
+static void update_fps_tps_trackers(struct arena *arena) {
+  const bool is_running_arena_and_not_paused =
+      is_running(arena) && arena->single_ticks_remaining == -1;
+  block_graphics *graphics = (block_graphics *)arena->block_graphics_v2b;
+  graphics->fps_tracker.push_record(arena->frame_counter++);
+  if (is_running_arena_and_not_paused) {
+    graphics->tps_tracker.push_record(arena->tick);
+  } else {
+    // reset when not running
+    graphics->tps_tracker.clear();
+  }
+}
+
 void draw_tick_counter(struct arena *arena) {
   const bool is_running_arena = is_running(arena);
   const bool is_running_arena_and_not_paused =
@@ -956,8 +975,6 @@ void draw_tick_counter(struct arena *arena) {
     x = draw_text_default(arena, "at solve", x, 10, 1);
   }
   // fps/tps counter
-  graphics->fps_tracker.push_record(arena->frame_counter++);
-  graphics->tps_tracker.push_record(arena->tick);
   double fps_value = graphics->fps_tracker.get_tps();
   // try to average over 2 seconds
   size_t tps_interval =
@@ -965,10 +982,6 @@ void draw_tick_counter(struct arena *arena) {
                        std::max<size_t>(1, (size_t)(fps_value * 2)));
   double tps_value = graphics->tps_tracker.get_tps(tps_interval);
   bool tps_is_prediction = tps_value == 0 || !is_running_arena_and_not_paused;
-  if (!is_running_arena_and_not_paused) {
-    // reset when not running
-    graphics->tps_tracker.clear();
-  }
   if (tps_is_prediction) {
     // if not running, or not enough data, show a static prediction
     tps_value = _fcsim_target_tps;
@@ -1094,6 +1107,11 @@ void draw_tick_counter(struct arena *arena) {
 }
 
 void draw_ui(arena *arena) {
+  update_fps_tps_trackers(arena);
+  if (ui_hide_all) {
+    return;
+  }
+
   block_graphics *graphics = (block_graphics *)arena->block_graphics_v2;
   ui_button_collection *all_buttons = (ui_button_collection *)arena->ui_buttons;
   graphics->clear();
@@ -1111,14 +1129,8 @@ void draw_ui(arena *arena) {
 
   block_graphics_draw(graphics, &arena->view, false);
 
-  if (!ui_hide_all) {
-    draw_tick_counter(arena);
-  }
+  draw_tick_counter(arena);
 
-  // if(ui_hide_all)
-  // UI buttons are already disabled in regenerate_ui_buttons()
-  // which is better since that automatically disables clicking as well
-  // it's harmless to draw this (empty) list of buttons
   for (auto it = all_buttons->buttons.begin(); it != all_buttons->buttons.end();
        ++it) {
     if (!it->enabled)
@@ -1197,10 +1209,16 @@ void block_graphics_init_single(void *&_graphics) {
   glGenBuffers(1, &graphics->_color_buffer);
 }
 
+extern "C" void ui_buttons_init(struct arena *ar) {
+  if (!ar->ui_buttons) {
+    ar->ui_buttons = _new<ui_button_collection>();
+  }
+}
+
 extern "C" void block_graphics_init(struct arena *ar) {
   block_graphics_init_single(ar->block_graphics_v2);
   block_graphics_init_single(ar->block_graphics_v2b);
-  ar->ui_buttons = _new<ui_button_collection>();
+  ui_buttons_init(ar);
   regenerate_ui_buttons(ar);
   ar->ui_toolbar_opened = false;
   ar->single_ticks_remaining = -1;
@@ -1212,9 +1230,13 @@ extern "C" void block_graphics_init(struct arena *ar) {
 }
 
 extern "C" bool arena_mouse_click_button(struct arena *arena) {
+  if (ui_hide_all)
+    return false;
   // O(NK)
   // odd z indices won't be used, but we check them anyway
   ui_button_collection *all_buttons = (ui_button_collection *)arena->ui_buttons;
+  if (!all_buttons)
+    return false;
   int max_z_offset = 0;
   for (auto it = all_buttons->buttons.begin(); it != all_buttons->buttons.end();
        ++it) {

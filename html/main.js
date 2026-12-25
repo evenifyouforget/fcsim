@@ -594,10 +594,18 @@ function canvas_keydown(event) {
   if (opened || account_menu_opened || version_menu_opened || keys_menu_opened)
     return;
   if (event.code == "Tab") event.preventDefault();
-  if (event.shiftKey && event.code == "KeyH") {
+  if (
+    !event.repeat &&
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    event.code == "KeyH"
+  ) {
     ui_hide_all = !ui_hide_all;
-    tools_div.style.display = ui_hide_all ? "none" : "block";
+    tools_div.style.display = ui_hide_all ? "none" : "";
     inst.exports.set_ui_hide_all_flag(0 + ui_hide_all); // need to pass int, not bool
+    return;
   }
   inst.exports.key_down(to_key(event.code));
 }

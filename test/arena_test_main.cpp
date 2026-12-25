@@ -37,7 +37,14 @@ void pixel_to_world(struct view *view, int x, int y, float *x_world,
                     float *y_world);
 
 // X11 key codes, as in arena_key_down_event
-enum { KEY_R = 27, KEY_M = 58, KEY_U = 30, KEY_CTRL = 37 };
+enum {
+  KEY_R = 27,
+  KEY_H = 43,
+  KEY_SHIFT = 50,
+  KEY_M = 58,
+  KEY_U = 30,
+  KEY_CTRL = 37
+};
 
 static const char LEVEL_XML[] =
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?><retrieveLevel><level>"
@@ -1633,6 +1640,105 @@ static int fcd_writer_rejects_bad_designs(arena *a) {
   return res;
 }
 
+// #262: hiding the UI must block clicks immediately (even before the next
+// frame clears ui_buttons), stop regenerating buttons until unhidden, and
+// toggle via Shift+H on native builds while ignoring Ctrl+Shift+H or bare H.
+static int ui_hide_all_blocks_clicks_and_toggles(arena *a) {
+  init(a);
+  ui_buttons_init(a);
+  set_ui_hide_all_flag(0);
+  regenerate_ui_buttons(a);
+
+  // Baseline: toolbar toggle button at (75, vh) -> cursor_y = 5 -> cy = vh - 5
+  move(a, 75, 5);
+  if (!arena_mouse_click_button(a) || !a->ui_toolbar_opened) {
+    printf("expected toolbar button click when UI is visible\n");
+    return 1;
+  }
+  a->ui_toolbar_opened = false;
+  regenerate_ui_buttons(a);
+
+  // Hiding blocks clicks immediately before regenerate_ui_buttons runs.
+  set_ui_hide_all_flag(1);
+  move(a, 75, 5);
+  if (arena_mouse_click_button(a) || a->ui_toolbar_opened) {
+    printf("hidden UI intercepted stale button click before frame redraw\n");
+    set_ui_hide_all_flag(0);
+    return 1;
+  }
+
+  // Click over Start/Stop button area (30, vh - 30 -> cursor_y = 30) should
+  // pass through to the build area instead of starting simulation.
+  press(a, KEY_R);
+  move(a, 30, 30);
+  arena_mouse_button_down_event(a, 1);
+  if (is_running(a) || a->state != STATE_NEW_ROD) {
+    printf("expected click under hidden Start button to draw a rod\n");
+    set_ui_hide_all_flag(0);
+    return 1;
+  }
+  move(a, 80, 30);
+  mouse_up(a);
+
+  // After regenerate_ui_buttons, hidden UI remains unclickable.
+  regenerate_ui_buttons(a);
+  move(a, 75, 5);
+  if (arena_mouse_click_button(a) || a->ui_toolbar_opened) {
+    printf("hidden UI intercepted button click after regenerate\n");
+    set_ui_hide_all_flag(0);
+    return 1;
+  }
+
+  // Unhiding before regenerate_ui_buttons still has empty buttons until frame.
+  set_ui_hide_all_flag(0);
+  if (arena_mouse_click_button(a)) {
+    printf("expected no click before regenerate_ui_buttons rebuilds buttons\n");
+    return 1;
+  }
+  regenerate_ui_buttons(a);
+  if (!arena_mouse_click_button(a) || !a->ui_toolbar_opened) {
+    printf("expected toolbar button click after unhiding and regenerating\n");
+    return 1;
+  }
+
+  // Native Shift+H toggle and modifier filtering.
+  press(a, KEY_H);
+  if (ui_hide_all) {
+    printf("bare H should not toggle ui_hide_all\n");
+    set_ui_hide_all_flag(0);
+    return 1;
+  }
+  arena_key_down_event(a, KEY_CTRL);
+  arena_key_down_event(a, KEY_SHIFT);
+  press(a, KEY_H);
+  arena_key_up_event(a, KEY_SHIFT);
+  arena_key_up_event(a, KEY_CTRL);
+  if (ui_hide_all) {
+    printf("Ctrl+Shift+H should not toggle ui_hide_all\n");
+    set_ui_hide_all_flag(0);
+    return 1;
+  }
+  arena_key_down_event(a, KEY_SHIFT);
+  press(a, KEY_H);
+  arena_key_up_event(a, KEY_SHIFT);
+  if (!ui_hide_all) {
+    printf("Shift+H should enable ui_hide_all\n");
+    set_ui_hide_all_flag(0);
+    return 1;
+  }
+  arena_key_down_event(a, KEY_SHIFT);
+  press(a, KEY_H);
+  arena_key_up_event(a, KEY_SHIFT);
+  if (ui_hide_all) {
+    printf("second Shift+H should disable ui_hide_all\n");
+    set_ui_hide_all_flag(0);
+    return 1;
+  }
+
+  set_ui_hide_all_flag(0);
+  return 0;
+}
+
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -1661,6 +1767,8 @@ static const scenario SCENARIOS[] = {
     {"edit_file_commutes", edit_file_commutes},
     {"unsavable_design_fits_in_file", unsavable_design_fits_in_file},
     {"fcd_writer_rejects_bad_designs", fcd_writer_rejects_bad_designs},
+    {"ui_hide_all_blocks_clicks_and_toggles",
+     ui_hide_all_blocks_clicks_and_toggles},
 };
 
 int main(int argc, char **argv) {
