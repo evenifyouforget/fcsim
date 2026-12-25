@@ -116,7 +116,7 @@ struct arena {
   bool ui_toolbar_opened;
   bool ui_speedbar_opened;
 
-  // first time victory animation
+  // victory animation
   bool first_time_victory_triggered;
   double first_time_victory_timestamp_ms;
 };

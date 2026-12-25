@@ -1188,7 +1188,7 @@ static void draw_hit_test_crosshairs(struct arena *arena) {
 // Shift+H not hiding this is intentional
 void victory_overlay_draw(struct arena *the_arena) {
   constexpr uint32_t z_offset = 4;
-  constexpr double square_px = 40;
+  constexpr double square_px = 20;
 
   if (!the_arena->first_time_victory_triggered) {
     return;
@@ -1208,10 +1208,10 @@ void victory_overlay_draw(struct arena *the_arena) {
   // 0.2 to 1.0 is normal
   // 1.0 to inf is fast
   double animation_scale =
-      1.0 + animation_time_u * std::max(0.0, animation_time_u - 1.0) +
-      10.0 * std::max(0.0, 0.2 - animation_time_u);
+      1.0 + 60.0 * animation_time_u * std::max(0.0, animation_time_u - 1.0) +
+      30.0 * std::max(0.0, 0.2 - animation_time_u);
   double animation_squares_offset =
-      5 * animation_scale * (animation_time_u - 0.5);
+      10 * animation_scale * (animation_time_u - 0.5);
 
   float vw = the_arena->view.width;
   float vh = the_arena->view.height;
@@ -1219,20 +1219,21 @@ void victory_overlay_draw(struct arena *the_arena) {
   double text_scale = std::max(vh / 50, 4.0f);
 
   double grid_start_x = 0;
-  double grid_start_y = vh + animation_squares_offset * square_px;
+  double grid_start_y = - animation_squares_offset * square_px - vw * 0.1 - vh * 0.1;
 
-  int shift_multiples = (int)(grid_start_y / square_px) + 2;
+  int shift_multiples = (int)((vh - grid_start_y) / square_px) + 2;
   double shift = shift_multiples * square_px;
   grid_start_x += shift;
-  grid_start_y -= shift;
+  grid_start_y += shift;
 
   // all white
   const color col = {1.0f, 1.0f, 1.0f, 1.0f};
 
   // we didn't need the reference until now
   block_graphics *graphics = (block_graphics *)the_arena->block_graphics_v2;
+  graphics->clear();
 
-  while (grid_start_y <= vh) {
+  while (grid_start_y >= 0) {
     // 2 squares and a triangle
     uint32_t v00 =
         graphics->push_vertex(grid_start_x, grid_start_y, col, z_offset);
@@ -1246,29 +1247,30 @@ void victory_overlay_draw(struct arena *the_arena) {
                                          grid_start_y, col, z_offset);
     uint32_t v50 = graphics->push_vertex(grid_start_x + square_px * 5,
                                          grid_start_y, col, z_offset);
-    uint32_t v01 = graphics->push_vertex(grid_start_x, grid_start_y + square_px,
+    uint32_t v01 = graphics->push_vertex(grid_start_x, grid_start_y - square_px,
                                          col, z_offset);
     uint32_t v11 = graphics->push_vertex(
-        grid_start_x + square_px, grid_start_y + square_px, col, z_offset);
+        grid_start_x + square_px, grid_start_y - square_px, col, z_offset);
     uint32_t v21 = graphics->push_vertex(
-        grid_start_x + square_px * 2, grid_start_y + square_px, col, z_offset);
+        grid_start_x + square_px * 2, grid_start_y - square_px, col, z_offset);
     uint32_t v31 = graphics->push_vertex(
-        grid_start_x + square_px * 3, grid_start_y + square_px, col, z_offset);
+        grid_start_x + square_px * 3, grid_start_y - square_px, col, z_offset);
     uint32_t v41 = graphics->push_vertex(
-        grid_start_x + square_px * 4, grid_start_y + square_px, col, z_offset);
+        grid_start_x + square_px * 4, grid_start_y - square_px, col, z_offset);
     graphics->push_triangle(v00, v10, v01, z_offset);
     graphics->push_triangle(v11, v10, v01, z_offset);
     graphics->push_triangle(v20, v30, v21, z_offset);
     graphics->push_triangle(v31, v30, v21, z_offset);
     graphics->push_triangle(v40, v50, v41, z_offset);
-    grid_start_y += square_px;
+    grid_start_y -= square_px;
     grid_start_x -= square_px;
   }
 
   double text_y = vh * 0.4;
-  double text_x = vw * 0.2 + animation_squares_offset * square_px * 2;
+  double text_x = vw * 0.3 + animation_squares_offset * square_px * 3;
 
   draw_text_default(the_arena, "VICTORY", text_x, text_y, text_scale);
+  block_graphics_draw(graphics, &the_arena->view, false);
 }
 
 void arena_draw(struct arena *arena) {
@@ -1280,9 +1282,9 @@ void arena_draw(struct arena *arena) {
   if (arena->preview_goal_piece_trajectory && arena->preview_trail) {
     preview_trail_draw(arena);
   }
-  victory_overlay_draw(arena);
   block_graphics_draw((block_graphics *)arena->block_graphics_v2, &arena->view);
 
+  victory_overlay_draw(arena);
   regenerate_ui_buttons(arena);
   draw_ui(arena);
 }

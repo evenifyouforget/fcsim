@@ -425,6 +425,7 @@ void stop(struct arena *arena) {
   free_world(arena->world, &arena->design);
   arena->world = gen_world(&arena->design);
   // clear_interval(arena->ival);
+  arena->first_time_victory_triggered = false; // let the screen trigger again
 }
 
 void change_speed(struct arena *arena, int ms, int multiply) {

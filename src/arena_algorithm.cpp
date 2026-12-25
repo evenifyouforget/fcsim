@@ -284,8 +284,8 @@ extern "C" void tick_func(void *arg) {
       the_arena->tick_solve = the_arena->tick;
       if (!the_arena->first_time_victory_triggered) {
         the_arena->first_time_victory_timestamp_ms = time_start;
+        the_arena->first_time_victory_triggered = true;
       }
-      the_arena->first_time_victory_triggered = true;
       if (the_arena->autostop_on_solve) {
         the_arena->autostop_on_solve = false;
         the_arena->single_ticks_remaining = 0;
