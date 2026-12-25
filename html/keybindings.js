@@ -52,4 +52,8 @@ const KEYBINDINGS = [
       { key: "Scroll", description: "Zoom camera" },
     ],
   },
+  {
+    section: "Overlay",
+    bindings: [{ key: "Shift + H", description: "Toggle all overlays" }],
+  },
 ];

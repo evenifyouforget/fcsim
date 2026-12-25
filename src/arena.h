@@ -117,6 +117,8 @@ struct arena {
   bool ui_speedbar_opened;
 };
 
+extern bool ui_hide_all;
+
 // used to detect design merges
 extern int num_times_init_called;
 bool arena_compile_shaders(void);

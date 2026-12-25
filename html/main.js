@@ -40,6 +40,9 @@ function linkElement(url, text) {
   return el;
 }
 
+let ui_hide_all = false;
+
+let tools_div = document.getElementById("tools");
 let save_button = document.getElementById("save");
 let save_menu = document.getElementById("save_menu");
 let save_form = document.getElementById("save_form");
@@ -591,6 +594,11 @@ function canvas_keydown(event) {
   if (opened || account_menu_opened || version_menu_opened || keys_menu_opened)
     return;
   if (event.code == "Tab") event.preventDefault();
+  if (event.shiftKey && event.code == "KeyH") {
+    ui_hide_all = !ui_hide_all;
+    tools_div.style.display = ui_hide_all ? "none" : "block";
+    inst.exports.set_ui_hide_all_flag(0 + ui_hide_all); // need to pass int, not bool
+  }
   inst.exports.key_down(to_key(event.code));
 }
 

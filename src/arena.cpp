@@ -508,6 +508,13 @@ void change_speed_preset(struct arena *arena, int preset_index) {
 void mouse_up_new_block(struct arena *arena);
 void mouse_up_move(struct arena *arena);
 
+bool ui_hide_all = false;
+
+// called from main.js
+extern "C" void set_ui_hide_all_flag(int should_ui_hide_all) {
+  ui_hide_all = should_ui_hide_all;
+}
+
 bool is_running(struct arena *arena) {
   switch (arena->state) {
   case STATE_RUNNING:
