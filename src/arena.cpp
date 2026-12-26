@@ -255,6 +255,8 @@ void arena_init(struct arena *arena, float w, float h, char *xml, int len) {
   /* reset gameplay state (tick, win flag, preview flags) */
   arena->tick = 0;
   arena->has_won = false;
+  arena->first_time_victory_triggered = false;
+  arena->first_time_victory_timestamp_ms = 0;
   arena->preview_goal_piece_trajectory = false;
   arena->preview_design = NULL;
   arena->preview_world = NULL;
@@ -419,6 +421,7 @@ void start(struct arena *arena) {
   arena->hover_joint = NULL;
   arena->tick = 0;
   arena->has_won = false;
+  arena->first_time_victory_triggered = false;
 }
 
 void stop(struct arena *arena) {
