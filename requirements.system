@@ -1,5 +1,10 @@
+bc
 clang
-libx11-dev
+clang-format
 libgl-dev
+libx11-dev
 lld
-ninja-build
+nodejs
+npm
+python3-pip
+python3-venv

@@ -1,87 +1,234 @@
 "use strict";
 
 const FC_URL = "https://fantasticcontraption.com";
-const SELF_URL = "";
 
 function self_url_full() {
-	// https://stackoverflow.com/a/6257480
-	// ends in /
-	// no query parameters
-	return location.protocol + '//' + location.host + location.pathname;
+  // https://stackoverflow.com/a/6257480
+  // ends in /
+  // no query parameters
+  return location.protocol + "//" + location.host + location.pathname;
 }
 
 function chainElement(tags, content) {
-    if (!tags || tags.length === 0) {
-        if (typeof content === "string") {
-            return document.createTextNode(content);
-        }
-        return content || document.createDocumentFragment();
+  if (!tags || tags.length === 0) {
+    if (typeof content === "string") {
+      return document.createTextNode(content);
     }
-    let root = document.createElement(tags[0]);
-    let current = root;
-    for (let i = 1; i < tags.length; ++i) {
-        let child = document.createElement(tags[i]);
-        current.appendChild(child);
-        current = child;
+    return content || document.createDocumentFragment();
+  }
+  let root = document.createElement(tags[0]);
+  let current = root;
+  for (let i = 1; i < tags.length; ++i) {
+    let child = document.createElement(tags[i]);
+    current.appendChild(child);
+    current = child;
+  }
+  if (content !== undefined && content !== null) {
+    if (typeof content === "string" || typeof content === "number") {
+      current.appendChild(document.createTextNode(content));
+    } else {
+      current.appendChild(content);
     }
-    if (content !== undefined && content !== null) {
-        if (typeof content === "string" || typeof content === "number") {
-            current.appendChild(document.createTextNode(content));
-        } else {
-            current.appendChild(content);
-        }
-    }
-    return root;
+  }
+  return root;
 }
 
 function linkElement(url, text) {
-	const el = document.createElement("a");
-    el.href = url;
-    el.textContent = text === undefined ? url : text;
-	return el;
+  const el = document.createElement("a");
+  el.href = url;
+  el.textContent = text === undefined ? url : text;
+  return el;
 }
 
-let play_button  = document.getElementById("play");
-let save_button  = document.getElementById("save");
-let save_menu    = document.getElementById("save_menu");
-let login_link   = document.getElementById("login");
-let save_form    = document.getElementById("save_form");
-let close_button = document.getElementById("close");
-let design_link  = document.getElementById("link");
+let ui_hide_all = false;
 
-let user_id = localStorage.getItem("userId");
-if (user_id) {
-	login_link.innerHTML = "Log out";
-	login_link.href = SELF_URL + "/logout.html"
-} else {
-	save_button.disabled = true;
-	login_link.href = SELF_URL + "/login.html"
+let tools_div = document.getElementById("tools");
+let save_button = document.getElementById("save");
+let save_menu = document.getElementById("save_menu");
+let save_form = document.getElementById("save_form");
+let close_button = document.getElementById("close");
+let design_link = document.getElementById("link");
+const accountButton = document.getElementById("account-button");
+const accountMenu = document.getElementById("account_menu");
+const closeAccountMenuButton = document.getElementById("close-account-menu");
+const loginButton = document.getElementById("login-button");
+const logoutButton = document.getElementById("logout-button");
+const usernameField = document.getElementById("username-field");
+const passwordField = document.getElementById("password-field");
+const accountStatus = document.getElementById("account-status");
+let version_button = document.getElementById("version-button");
+let version_menu = document.getElementById("version_menu");
+const keysButton = document.getElementById("keys-button");
+const keysMenu = document.getElementById("keys_menu");
+const closeKeysMenuButton = document.getElementById("close-keys-menu");
+let close_version_menu = document.getElementById("close-version-menu");
+let steam_button = document.getElementById("steam-button");
+
+let user_id;
+
+// Set the user ID within this session (does not affect persistent storage)
+// Convention: falsy (including empty) value = logged out
+function set_user_id(user_id_value) {
+  user_id = user_id_value;
+  if (user_id) {
+    // Currently logged in
+    accountStatus.textContent = "Logged in";
+    save_button.disabled = false;
+  } else {
+    // Currently logged out
+    accountStatus.textContent = "Logged out";
+    save_button.disabled = true;
+  }
+}
+
+set_user_id(localStorage.getItem("userId"));
+
+let account_menu_opened = false;
+
+function showAccountMenu() {
+  accountMenu.style.display = "block";
+  account_menu_opened = true;
+}
+
+function hideAccountMenu() {
+  accountMenu.style.display = "none";
+  account_menu_opened = false;
+}
+
+let version_menu_opened = false;
+
+function showVersionMenu() {
+  version_menu.style.display = "block";
+  version_menu_opened = true;
+
+  // Integration with "Thick Build" version.js
+  // Instead of setting individual textContent fields, we inject the pre-rendered HTML
+  if (typeof getVersionHtml === "function") {
+    // Try to find a specific target container, otherwise use the menu itself
+    const target = document.getElementById("version-target") || version_menu;
+    target.innerHTML = getVersionHtml();
+  } else {
+    const target = document.getElementById("version-target") || version_menu;
+    target.textContent = "Version info unavailable (version.js not loaded).";
+  }
+}
+
+function hideVersionMenu() {
+  version_menu.style.display = "none";
+  version_menu_opened = false;
+}
+
+let keys_menu_opened = false;
+
+function showKeysMenu() {
+  keysMenu.style.display = "block";
+  keys_menu_opened = true;
+
+  const target = document.getElementById("keys-target");
+  target.innerHTML = "";
+
+  if (typeof KEYBINDINGS !== "undefined") {
+    for (const section of KEYBINDINGS) {
+      const h3 = document.createElement("h3");
+      h3.textContent = section.section;
+      target.appendChild(h3);
+
+      const table = document.createElement("table");
+      table.className = "keys-table";
+      for (const binding of section.bindings) {
+        const tr = document.createElement("tr");
+        const tdKey = document.createElement("td");
+        tdKey.className = "key-col";
+        tdKey.textContent = binding.key;
+        const tdDesc = document.createElement("td");
+        tdDesc.textContent = binding.description;
+        tr.appendChild(tdKey);
+        tr.appendChild(tdDesc);
+        table.appendChild(tr);
+      }
+      target.appendChild(table);
+    }
+  } else {
+    target.textContent =
+      "Keybindings data unavailable (keybindings.js not loaded).";
+  }
+}
+
+function hideKeysMenu() {
+  keysMenu.style.display = "none";
+  keys_menu_opened = false;
+}
+
+function _loginOnTextReceived(text) {
+  let parser = new DOMParser();
+  let xml = parser.parseFromString(text, "text/xml");
+  let user_id_tag = xml.getElementsByTagName("userId")[0];
+
+  if (!user_id_tag) {
+    accountStatus.textContent = "Login failed";
+  } else {
+    let user_id = user_id_tag.childNodes[0].nodeValue;
+    localStorage.setItem("userId", user_id);
+    set_user_id(user_id);
+  }
+}
+
+function _loginOnRequestResult(response) {
+  let text_promise = response.text();
+
+  text_promise.then(_loginOnTextReceived);
+}
+
+function handleLogin(event) {
+  event.preventDefault(); // Prevent default form submission
+  const username = usernameField.value;
+  const password = passwordField.value;
+
+  accountStatus.textContent = "Attempting log in";
+
+  let request_promise = fetch(FC_URL + "/logIn.php", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      userName: username,
+      password: password,
+    }),
+  });
+
+  request_promise.then(_loginOnRequestResult);
+}
+
+function handleLogout() {
+  localStorage.removeItem("userId");
+  set_user_id(undefined);
+  close(); // close save menu
 }
 
 let opened = false;
 
-function play(event)
-{
-	inst.exports.key_down(65);
-	play_button.blur();
+function save(event) {
+  save_menu.style.display = "block";
+  opened = true;
 }
 
-function save(event)
-{
-	save_menu.style.display = "block";
-	opened = true;
+function close(event) {
+  save_menu.style.display = "none";
+  design_link.style.display = "none";
+  opened = false;
 }
 
-function close(event)
-{
-	save_menu.style.display = "none";
-	design_link.style.display = "none";
-	opened = false;
-}
-
-play_button.addEventListener("click", play);
 save_button.addEventListener("click", save);
 close_button.addEventListener("click", close);
+accountButton.addEventListener("click", showAccountMenu);
+closeAccountMenuButton.addEventListener("click", hideAccountMenu);
+loginButton.addEventListener("click", handleLogin);
+logoutButton.addEventListener("click", handleLogout);
+version_button.addEventListener("click", showVersionMenu);
+close_version_menu.addEventListener("click", hideVersionMenu);
+keysButton.addEventListener("click", showKeysMenu);
+closeKeysMenuButton.addEventListener("click", hideKeysMenu);
 
 let canvas = document.getElementById("canvas");
 let gl = canvas.getContext("webgl");
@@ -94,459 +241,639 @@ let inst;
 let param_string = window.location.search;
 let params = new URLSearchParams(param_string);
 
-function add_object(obj)
-{
-	let id = heap_counter++;
-	heap[id] = obj;
-	return id;
+function add_object(obj) {
+  let id = heap_counter++;
+  heap[id] = obj;
+  return id;
 }
 
-function get_object(id)
-{
-	return heap[id];
+function get_object(id) {
+  return heap[id];
 }
 
-function make_view(data, size)
-{
-	return new DataView(inst.exports.memory.buffer, data, size);
+function make_view(data, size) {
+  return new DataView(inst.exports.memory.buffer, data, size);
 }
 
-function make_string(data, size)
-{
-	let decoder = new TextDecoder();
-	return decoder.decode(make_view(data, size));
+function make_string(data, size) {
+  let decoder = new TextDecoder();
+  return decoder.decode(make_view(data, size));
 }
 
-function make_cstring(data)
-{
-	let size = inst.exports.strlen(data);
-	return make_string(data, size);
+function make_cstring(data) {
+  let size = inst.exports.strlen(data);
+  return make_string(data, size);
 }
 
 function debugRealClockSpeed(delayMs) {
-	// Run a dummy function on a clock to see if the browser is ticking on an accurate clock
-	const targetNumTicks = 50;
-	const data = [undefined, -1, undefined]; // self handle, counter, first tick time
-	data[0] = setInterval(function(){
-		data[1] += 1;
-		if(data[1] === 0) {
-			data[2] = performance.now();
-		} else if(data[1] >= targetNumTicks && data[0]) {
-			clearInterval(data[0]);
-			const realDelayMs = (performance.now() - data[2]) / data[1];
-			const realTPS = 1000 / realDelayMs;
-			console.log("Real clock: " + realDelayMs.toString() + " ms (" + realTPS.toString() + " Hz) (" + data[1].toString() + " ticks sampled)");
-		}
-	}, delayMs);
+  // Run a dummy function on a clock to see if the browser is ticking on an accurate clock
+  const targetNumTicks = 50;
+  const data = [undefined, -1, undefined]; // self handle, counter, first tick time
+  data[0] = setInterval(function () {
+    data[1] += 1;
+    if (data[1] === 0) {
+      data[2] = performance.now();
+    } else if (data[1] >= targetNumTicks && data[0]) {
+      clearInterval(data[0]);
+      const realDelayMs = (performance.now() - data[2]) / data[1];
+      const realTPS = 1000 / realDelayMs;
+      console.log(
+        "Real clock: " +
+          realDelayMs.toString() +
+          " ms (" +
+          realTPS.toString() +
+          " Hz) (" +
+          data[1].toString() +
+          " ticks sampled)",
+      );
+    }
+  }, delayMs);
 }
 
 let gl_env = {
-	glActiveTexture(texture) {
-		gl.activeTexture(texture);
-	},
+  glActiveTexture(texture) {
+    gl.activeTexture(texture);
+  },
 
-	glAttachShader(program, shader) {
-		gl.attachShader(get_object(program), get_object(shader));
-	},
+  glAttachShader(program, shader) {
+    gl.attachShader(get_object(program), get_object(shader));
+  },
 
-	glBindBuffer(target, buffer) {
-		return gl.bindBuffer(target, get_object(buffer));
-	},
+  glBindBuffer(target, buffer) {
+    return gl.bindBuffer(target, get_object(buffer));
+  },
 
-	glBindTexture(target, texture) {
-		return gl.bindTexture(target, get_object(texture));
-	},
+  glBindTexture(target, texture) {
+    return gl.bindTexture(target, get_object(texture));
+  },
 
-	glBufferData(target, size, data, usage) {
-		gl.bufferData(target, make_view(data, size), usage);
-	},
+  glBufferData(target, size, data, usage) {
+    gl.bufferData(target, make_view(data, size), usage);
+  },
 
-	glBufferSubData(target, offset, size, data) {
-		gl.bufferSubData(target, offset, make_view(data, size));
-	},
+  glBufferSubData(target, offset, size, data) {
+    gl.bufferSubData(target, offset, make_view(data, size));
+  },
 
-	glClear(mask) {
-		gl.clear(mask);
-	},
+  glClear(mask) {
+    gl.clear(mask);
+  },
 
-	glClearColor(red, green, blue, alpha) {
-		gl.clearColor(red, green, blue, alpha);
-	},
+  glClearColor(red, green, blue, alpha) {
+    gl.clearColor(red, green, blue, alpha);
+  },
 
-	glCompileShader(shader) {
-		gl.compileShader(get_object(shader));
-	},
+  glCompileShader(shader) {
+    gl.compileShader(get_object(shader));
+  },
 
-	glCreateBuffer() {
-		return add_object(gl.createBuffer());
-	},
+  glCreateBuffer() {
+    return add_object(gl.createBuffer());
+  },
 
-	glCreateProgram() {
-		return add_object(gl.createProgram());
-	},
+  glCreateProgram() {
+    return add_object(gl.createProgram());
+  },
 
-	glCreateShader(type) {
-		return add_object(gl.createShader(type));
-	},
+  glCreateShader(type) {
+    return add_object(gl.createShader(type));
+  },
 
-	glCreateTexture() {
-		return add_object(gl.createTexture());
-	},
+  glCreateTexture() {
+    return add_object(gl.createTexture());
+  },
 
-	glDeleteShader(shader) {
-		gl.deleteShader(get_object(shader));
-	},
+  glDeleteShader(shader) {
+    gl.deleteShader(get_object(shader));
+  },
 
-	glDisableVertexAttribArray(index) {
-		gl.disableVertexAttribArray(index);
-	},
+  glDisableVertexAttribArray(index) {
+    gl.disableVertexAttribArray(index);
+  },
 
-	glDrawArrays(mode, first, count) {
-		gl.drawArrays(mode, first, count);
-	},
+  glDrawArrays(mode, first, count) {
+    gl.drawArrays(mode, first, count);
+  },
 
-	glDrawElements(mode, count, type, offset) {
-		gl.drawElements(mode, count, type, offset);
-	},
+  glDrawElements(mode, count, type, offset) {
+    gl.drawElements(mode, count, type, offset);
+  },
 
-	glEnableVertexAttribArray(index) {
-		gl.enableVertexAttribArray(index);
-	},
+  glEnableVertexAttribArray(index) {
+    gl.enableVertexAttribArray(index);
+  },
 
-	glGetAttribLocation(program, name) {
-		return gl.getAttribLocation(get_object(program), make_cstring(name));
-	},
+  glGetAttribLocation(program, name) {
+    return gl.getAttribLocation(get_object(program), make_cstring(name));
+  },
 
-	glGetProgramParameter(program, pname) {
-		return gl.getProgramParameter(get_object(program), pname);
-	},
+  glGetProgramParameter(program, pname) {
+    return gl.getProgramParameter(get_object(program), pname);
+  },
 
-	glGetShaderParameter(shader, pname) {
-		return gl.getShaderParameter(get_object(shader), pname);
-	},
+  glGetShaderParameter(shader, pname) {
+    return gl.getShaderParameter(get_object(shader), pname);
+  },
 
-	glGetUniformLocation(program, name) {
-		return add_object(gl.getUniformLocation(get_object(program), make_cstring(name)));
-	},
+  glGetUniformLocation(program, name) {
+    return add_object(
+      gl.getUniformLocation(get_object(program), make_cstring(name)),
+    );
+  },
 
-	glLinkProgram(program) {
-		gl.linkProgram(get_object(program));
-	},
+  glLinkProgram(program) {
+    gl.linkProgram(get_object(program));
+  },
 
-	glShaderSource(shader, count, string, length) {
-		let strings = [];
-		let lengths = [];
-		let string_view = new DataView(inst.exports.memory.buffer, string);
+  glShaderSource(shader, count, string, length) {
+    let strings = [];
+    let lengths = [];
+    let string_view = new DataView(inst.exports.memory.buffer, string);
 
-		if (length == 0) {
-			for (let i = 0; i < count; i++) {
-				let str = string_view.getUint32(i * 4, true);
-				let len = inst.exports.strlen(str);
-				lengths.push(len);
-			}
-		} else {
-			/* TODO */
-		}
+    if (length == 0) {
+      for (let i = 0; i < count; i++) {
+        let str = string_view.getUint32(i * 4, true);
+        let len = inst.exports.strlen(str);
+        lengths.push(len);
+      }
+    } else {
+      /* length array provided — not implemented; WASM always passes length=0 */
+    }
 
-		for (let i = 0; i < count; i++) {
-			let str = string_view.getUint32(i * 4, true);
-			strings.push(make_string(str, lengths[i]));
-		}
+    for (let i = 0; i < count; i++) {
+      let str = string_view.getUint32(i * 4, true);
+      strings.push(make_string(str, lengths[i]));
+    }
 
-		let source = strings.join("");
-		gl.shaderSource(get_object(shader), source);
-	},
+    let source = strings.join("");
+    gl.shaderSource(get_object(shader), source);
+  },
 
-	glTexImage2D(target, level, internalformat, width, height, border, format, type, pixels) {
-		/* TODO: how many bytes per pixel? */
-		let pixel_data = new Uint8Array(inst.exports.memory.buffer, pixels, width * height);
-		gl.texImage2D(target, level, internalformat, width, height, border, format, type, pixel_data);
-	},
+  glTexImage2D(
+    target,
+    level,
+    internalformat,
+    width,
+    height,
+    border,
+    format,
+    type,
+    pixels,
+  ) {
+    /* 1 byte per pixel: the only caller uses GL_ALPHA / GL_UNSIGNED_BYTE */
+    let pixel_data = new Uint8Array(
+      inst.exports.memory.buffer,
+      pixels,
+      width * height,
+    );
+    gl.texImage2D(
+      target,
+      level,
+      internalformat,
+      width,
+      height,
+      border,
+      format,
+      type,
+      pixel_data,
+    );
+  },
 
-	glTexParameteri(target, pname, param) {
-		gl.texParameteri(target, pname, param);
-	},
+  glTexParameteri(target, pname, param) {
+    gl.texParameteri(target, pname, param);
+  },
 
-	glUniform1i(location, v0) {
-		gl.uniform1i(get_object(location), v0);
-	},
+  glUniform1i(location, v0) {
+    gl.uniform1i(get_object(location), v0);
+  },
 
-	glUniform2f(location, v0, v1) {
-		gl.uniform2f(get_object(location), v0, v1);
-	},
+  glUniform2f(location, v0, v1) {
+    gl.uniform2f(get_object(location), v0, v1);
+  },
 
-	glUniform3f(location, v0, v1, v2) {
-		gl.uniform3f(get_object(location), v0, v1, v2);
-	},
+  glUniform3f(location, v0, v1, v2) {
+    gl.uniform3f(get_object(location), v0, v1, v2);
+  },
 
-	glUseProgram(program) {
-		gl.useProgram(get_object(program));
-	},
+  glUseProgram(program) {
+    gl.useProgram(get_object(program));
+  },
 
-	glVertexAttribPointer(index, size, type, normalized, stride, pointer) {
-		gl.vertexAttribPointer(index, size, type, normalized, stride, pointer);
-	},
+  glVertexAttribPointer(index, size, type, normalized, stride, pointer) {
+    gl.vertexAttribPointer(index, size, type, normalized, stride, pointer);
+  },
 
-	glViewport(x, y, width, height) {
-	},
+  glViewport(x, y, width, height) {},
 
-	set_interval(func, delay, arg) {
-		console.log("Set clock to " + delay.toString() + " ms (expected " + (1000/delay).toString() + " Hz)");
-		debugRealClockSpeed(delay);
-		return setInterval(inst.exports.call, delay, func, arg);
-	},
+  set_interval(func, delay, arg) {
+    console.log(
+      "Set clock to " +
+        delay.toString() +
+        " ms (expected " +
+        (1000 / delay).toString() +
+        " Hz)",
+    );
+    debugRealClockSpeed(delay);
+    return setInterval(inst.exports.call, delay, func, arg);
+  },
 
-	time_precise_ms() {
-		return performance.now();
-	},
+  time_precise_ms() {
+    return performance.now();
+  },
 
-	clear_interval(id) {
-		clearInterval(id);
-	},
+  clear_interval(id) {
+    clearInterval(id);
+  },
 
-	print_slice(str, len) {
-		console.log(make_string(str, len));
-	},
+  is_dark_mode() {
+    return window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? 1
+      : 0;
+  },
 
-	printf(fmt, args) {
-		let fmt_view = new DataView(inst.exports.memory.buffer, fmt);
-		let arg_view = new DataView(inst.exports.memory.buffer, args);
-		let res = [];
-		let i = 0;
-		let a = 0;
+  print_slice(str, len) {
+    console.log(make_string(str, len));
+  },
 
-		while (true) {
-			let c = fmt_view.getUint8(i);
-			if (c == 37) { // %
-				i++;
-				let cc = fmt_view.getUint8(i);
-				if (cc == 100) { // d
-					let d = arg_view.getInt32(a, true);
-					res.push(d.toString());
-					a += 4;
-				} else if (cc == 102) { // f
-					a += (-a) & 7;
-					let f = arg_view.getFloat64(a, true);
-					res.push(f.toString());
-					a += 8;
-				} else if (cc == 117) { // u
-					let u = arg_view.getUint32(a, true);
-					res.push(u.toString());
-					a += 4;
-				}
-			} else if (!c) {
-				break;
-			} else {
-				res.push(String.fromCharCode(c));
-			}
-			i++;
-		}
+  printf(fmt, args) {
+    let fmt_view = new DataView(inst.exports.memory.buffer, fmt);
+    let arg_view = new DataView(inst.exports.memory.buffer, args);
+    let res = [];
+    let i = 0;
+    let a = 0;
 
-		console.log(res.join(""));
-	}
+    while (true) {
+      let c = fmt_view.getUint8(i);
+      if (c == 37) {
+        // %
+        i++;
+        let cc = fmt_view.getUint8(i);
+        if (cc == 100) {
+          // d
+          let d = arg_view.getInt32(a, true);
+          res.push(d.toString());
+          a += 4;
+        } else if (cc == 102) {
+          // f
+          a += -a & 7;
+          let f = arg_view.getFloat64(a, true);
+          res.push(f.toString());
+          a += 8;
+        } else if (cc == 117) {
+          // u
+          let u = arg_view.getUint32(a, true);
+          res.push(u.toString());
+          a += 4;
+        }
+      } else if (!c) {
+        break;
+      } else {
+        res.push(String.fromCharCode(c));
+      }
+      i++;
+    }
+
+    console.log(res.join(""));
+  },
 };
 
 let import_object = {
-	env: gl_env,
+  env: gl_env,
 };
 
-function canvas_draw(timestamp)
-{
-	var width  = canvas.clientWidth;
-	var height = canvas.clientHeight;
-	if (canvas.width != width || canvas.height != height) {
-		canvas.width = width;
-		canvas.height = height;
-		gl.viewport(0, 0, width, height);
-		inst.exports.resize(width, height);
-	}
-	inst.exports.draw();
-	window.requestAnimationFrame(canvas_draw);
+function canvas_draw(timestamp) {
+  var width = canvas.clientWidth;
+  var height = canvas.clientHeight;
+  if (canvas.width != width || canvas.height != height) {
+    canvas.width = width;
+    canvas.height = height;
+    gl.viewport(0, 0, width, height);
+    inst.exports.resize(width, height);
+  }
+  inst.exports.draw();
+  window.requestAnimationFrame(canvas_draw);
 }
 
-function to_key(code)
-{
-	if (code == "Space") return 65;
-	if (code == "KeyR") return 27;
-	if (code == "KeyM") return 58;
-	if (code == "KeyS") return 39;
-	if (code == "KeyD") return 40;
-	if (code == "KeyU") return 30;
-	if (code == "KeyW") return 25;
-	if (code == "KeyC") return 54;
-	if (code == "Digit1") return 10;
-	if (code == "Digit2") return 11;
-	if (code == "Digit3") return 12;
-	if (code == "Digit4") return 13;
-	if (code == "Digit5") return 14;
-	if (code == "Digit6") return 15;
-	if (code == "Digit7") return 16;
-	if (code == "Digit8") return 17;
-	if (code == "Digit9") return 18;
-	if (code == "Digit0") return 19;
-	if (code == "ShiftLeft") return 50;
-	if (code == "ControlLeft") return 37;
-	return 0;
+/*
+ * The convention for key codes used here is X11, due to X11 key codes being
+ * passed directly in the native build. The web build could technically be anything,
+ * but since the native build is constrained to X11, we use the same for web as well.
+ */
+function to_key(code) {
+  if (code == "Space") return 65;
+  if (code == "KeyR") return 27;
+  if (code == "KeyM") return 58;
+  if (code == "KeyS") return 39;
+  if (code == "KeyD") return 40;
+  if (code == "KeyU") return 30;
+  if (code == "KeyW") return 25;
+  if (code == "KeyC") return 54;
+  if (code == "Digit1") return 10;
+  if (code == "Digit2") return 11;
+  if (code == "Digit3") return 12;
+  if (code == "Digit4") return 13;
+  if (code == "Digit5") return 14;
+  if (code == "Digit6") return 15;
+  if (code == "Digit7") return 16;
+  if (code == "Digit8") return 17;
+  if (code == "Digit9") return 18;
+  if (code == "Digit0") return 19;
+  if (code == "ShiftLeft") return 50;
+  if (code == "ControlLeft") return 37;
+  if (code == "Tab") return 23;
+  return 0;
 }
 
-function to_button(code)
-{
-	if (code == 0) return 1;
-	return 0;
+function to_button(code) {
+  if (code == 0) return 1;
+  return 0;
 }
 
-function canvas_keydown(event)
-{
-	if (opened)
-		return;
-	inst.exports.key_down(to_key(event.code));
+function canvas_keydown(event) {
+  if (opened || account_menu_opened || version_menu_opened || keys_menu_opened)
+    return;
+  if (event.code == "Tab") event.preventDefault();
+  if (
+    !event.repeat &&
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    event.code == "KeyH"
+  ) {
+    ui_hide_all = !ui_hide_all;
+    tools_div.style.display = ui_hide_all ? "none" : "";
+    inst.exports.set_ui_hide_all_flag(0 + ui_hide_all); // need to pass int, not bool
+    return;
+  }
+  inst.exports.key_down(to_key(event.code));
 }
 
-function canvas_keyup(event)
-{
-	if (opened)
-		return;
-	inst.exports.key_up(to_key(event.code));
+function canvas_keyup(event) {
+  if (opened || account_menu_opened || version_menu_opened || keys_menu_opened)
+    return;
+  inst.exports.key_up(to_key(event.code));
 }
 
-function canvas_mousedown(event)
-{
-	inst.exports.button_down(to_button(event.button));
+function canvas_mousedown(event) {
+  inst.exports.button_down(to_button(event.button));
 }
 
-function canvas_mouseup(event)
-{
-	inst.exports.button_up(to_button(event.button));
+function canvas_mouseup(event) {
+  inst.exports.button_up(to_button(event.button));
 }
 
-function canvas_mousemove(event)
-{
-	inst.exports.move(event.offsetX, event.offsetY);
+function canvas_mousemove(event) {
+  inst.exports.move(event.offsetX, event.offsetY);
 }
 
-function canvas_wheel(event)
-{
-	inst.exports.scroll(-0.02 * event.deltaY);
+function canvas_wheel(event) {
+  inst.exports.scroll(-0.02 * event.deltaY);
 }
 
-function alloc_str(str)
-{
-	let encoder = new TextEncoder();
+function alloc_str(str) {
+  let encoder = new TextEncoder();
 
-	let str_uint8 = encoder.encode(str);
-	let len = str_uint8.length;
-	let mem = inst.exports.malloc(len + 1);
-	let mem_uint8 = new Uint8Array(inst.exports.memory.buffer, mem, len + 1);
-	mem_uint8.set(str_uint8);
-	mem_uint8[len] = 0;
+  let str_uint8 = encoder.encode(str);
+  let len = str_uint8.length;
+  let mem = inst.exports.malloc(len + 1);
+  let mem_uint8 = new Uint8Array(inst.exports.memory.buffer, mem, len + 1);
+  mem_uint8.set(str_uint8);
+  mem_uint8[len] = 0;
 
-	return mem;
+  return mem;
 }
 
-function on_text(text)
-{
-	console.log(text);
-	design_link.innerHTML = self_url_full() + "?designId=" + text;
-	design_link.style.display = "block";
+let last_exported_checksum = 0;
+let import_checksum_str = params.get("checksum");
+let import_checksum = 0;
+if (import_checksum_str) {
+  import_checksum = parseInt(
+    import_checksum_str.split("").reverse().join(""),
+    36,
+  );
+  if (isNaN(import_checksum)) {
+    // parse failed
+    import_checksum = 0;
+  }
 }
 
-function on_result(response)
-{
-	let text_promise = response.text();
+let save_status = document.getElementById("save_status");
 
-	text_promise.then(on_text);
+// Some designs can't be saved so that they load back the same (#230). Never
+// blocks the save; shown after the usual message.
+const ROUND_TRIP_WARNING =
+  "Warning: saved design will load differently (even with exact mode) due to limitations of the online file format.";
+let save_warning = "";
+
+// Level IDs to try, in order (#29): the design's own, then none, then a blank
+// level kept for designs that can't be saved otherwise. FC's server refuses
+// some levels, such as most purged and official paid levels, and has been
+// seen to refuse designs with no level.
+const FALLBACK_LEVEL_ID = "690687";
+
+function save_attempts(xml_str) {
+  const m = xml_str.match(/<levelId>([^<]*)<\/levelId>/);
+  const own = m ? m[1] : "";
+  return [...new Set([own, "", FALLBACK_LEVEL_ID])];
 }
 
-function save_design(event)
-{
-	event.preventDefault();
-
-	let data = new FormData(save_form);
-
-	let user = alloc_str(user_id);
-	let name = alloc_str(data.get("name"));
-	let desc = alloc_str(data.get("description"));
-
-	let xml = inst.exports.export(user, name, desc);
-	let len = inst.exports.strlen(xml);
-
-	let xml_str = make_cstring(xml);
-
-	let request_promise = fetch(FC_URL + "/saveDesign.php", {
-		method: "POST",
-		headers: {
-			'Content-Type': 'application/x-www-form-urlencoded'
-		},
-		body: new URLSearchParams({ "xml": xml_str })
-	});
-
-	request_promise.then(on_result);
+function on_text(text, xml_str, level_ids, attempt) {
+  console.log(text);
+  text = text.trim();
+  if (!/^\d+$/.test(text)) {
+    design_link.style.display = "none";
+    if (attempt + 1 < level_ids.length) {
+      post_save(xml_str, level_ids, attempt + 1);
+      return;
+    }
+    save_status.textContent =
+      "Save failed: the server did not return a design ID.";
+    return;
+  }
+  const level_id = level_ids[attempt];
+  const retry_note =
+    attempt === 0
+      ? ""
+      : level_id === ""
+        ? "The server refused to save this design under its level, so it was saved without a level."
+        : "The server refused to save this design " +
+          (level_ids[0] === "" ? "without a level" : "under its level") +
+          ", so it was saved under level " +
+          level_id +
+          ", a blank level for designs without one.";
+  save_status.textContent = [retry_note, save_warning]
+    .filter((m) => m)
+    .join(" ");
+  let export_checksum_str = last_exported_checksum
+    .toString(36)
+    .split("")
+    .reverse()
+    .join("");
+  // exactSave populating both flags is intentional.
+  // normal save (here) -> normal load (there) -> normal save (there)
+  // exact save (here) -> exact load (there) -> exact save (there)
+  let exact_save_str = last_save_exact ? "&exactSave=1&exactLoad=1" : "";
+  design_link.innerHTML = design_link.href =
+    self_url_full() +
+    "?designId=" +
+    text +
+    "&checksum=" +
+    export_checksum_str +
+    exact_save_str;
+  design_link.style.display = "block";
 }
 
-function init_module(results)
-{
-	let module = results[0];
-	let buffer = results[1];
+function post_save(xml_str, level_ids, attempt) {
+  const xml = xml_str.replace(
+    /<levelId>[^<]*<\/levelId>/,
+    "<levelId>" + level_ids[attempt] + "</levelId>",
+  );
+  fetch(FC_URL + "/saveDesign.php", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ xml: xml }),
+  })
+    .then((response) => response.text())
+    .then((text) => on_text(text, xml_str, level_ids, attempt));
+}
 
-	inst = module.instance;
+function save_design(event) {
+  event.preventDefault();
 
-	let buffer_uint8 = new Uint8Array(buffer);
-	let len = buffer_uint8.length;
-	let mem = inst.exports.malloc(len);
-	let mem_uint8 = new Uint8Array(inst.exports.memory.buffer, mem, len);
-	mem_uint8.set(buffer_uint8);
+  let data = new FormData(save_form);
 
-	inst.exports.init(mem, buffer_uint8.length);
-	inst.exports.resize(canvas.width, canvas.height);
-	window.requestAnimationFrame(canvas_draw);
-	addEventListener("keydown", canvas_keydown);
-	addEventListener("keyup", canvas_keyup);
-	canvas.addEventListener("mousedown", canvas_mousedown);
-	canvas.addEventListener("mouseup", canvas_mouseup);
-	canvas.addEventListener("mousemove", canvas_mousemove);
-	canvas.addEventListener("wheel", canvas_wheel);
-	save_form.addEventListener("submit", save_design);
+  let user = alloc_str(user_id);
+  let name = alloc_str(data.get("name"));
+  let desc = alloc_str(data.get("description"));
+
+  // exact save is chosen on every save; the load setting stays as it was
+  last_save_exact = data.get("exact_save") ? 1 : 0;
+  inst.exports.set_exact(exact_load, last_save_exact);
+
+  let xml = inst.exports.do_export(user, name, desc);
+  let len = inst.exports.strlen(xml);
+  last_exported_checksum = inst.exports.get_main_design_checksum();
+  save_warning = inst.exports.export_round_trips() ? "" : ROUND_TRIP_WARNING;
+
+  let xml_str = make_cstring(xml);
+
+  post_save(xml_str, save_attempts(xml_str), 0);
+}
+
+// exact number handling for loading and saving (#59), off by default.
+// exactSave=1 only ticks the "Exact save" box in the save menu.
+let exact_load = params.get("exactLoad") === "1" ? 1 : 0;
+let last_save_exact = 0; // the box as it was for the latest save
+document.getElementById("exact_save").checked = params.get("exactSave") === "1";
+
+function init_module(results) {
+  let module = results[0];
+
+  inst = module.instance;
+
+  inst.exports.set_exact(exact_load, params.get("exactSave") === "1" ? 1 : 0);
+
+  for (let i = 1; i < results.length; ++i) {
+    let buffer = results[i];
+
+    let buffer_uint8 = new Uint8Array(buffer);
+    let len = buffer_uint8.length;
+    let mem = inst.exports.malloc(len);
+    let mem_uint8 = new Uint8Array(inst.exports.memory.buffer, mem, len);
+    mem_uint8.set(buffer_uint8);
+
+    inst.exports.init(mem, buffer_uint8.length, import_checksum);
+  }
+  inst.exports.resize(canvas.width, canvas.height);
+  window.requestAnimationFrame(canvas_draw);
+  addEventListener("keydown", canvas_keydown);
+  addEventListener("keyup", canvas_keyup);
+  canvas.addEventListener("mousedown", canvas_mousedown);
+  canvas.addEventListener("mouseup", canvas_mouseup);
+  canvas.addEventListener("mousemove", canvas_mousemove);
+  canvas.addEventListener("wheel", canvas_wheel);
+  save_form.addEventListener("submit", save_design);
 }
 
 let module_promise = WebAssembly.instantiateStreaming(
-	fetch("fcsim.wasm"), import_object
+  fetch("fcsim.wasm"),
+  import_object,
 );
 
-let design_id = params.get('designId');
-let level_id = params.get('levelId');
+let design_id = params.get("designId");
+let level_id = params.get("levelId");
+// for merging purposes
+let additional_design_ids = [];
 
 // homepage behaviour: quantum leap
 if(!design_id && !level_id) {
     design_id = '12709337';
 
-    // show usage
-    const notification = document.getElementById("notification");
-    if (notification) {
-        const helpDiv = document.createElement("div");
+  // show usage
+  const notification = document.getElementById("notification");
+  if (notification) {
+    const helpDiv = document.createElement("div");
 
-        helpDiv.appendChild(chainElement(["p"], "leap variant - design pieces will teleport by +(goal.xy - build.xy) the first time a goal piece enters the goal area"));
+        helpDiv.appendChild(chainElement(["p"], "leap variant - design pieces will teleport by the difference to the next build area, the first time a goal piece enters the goal area."));
         helpDiv.appendChild(chainElement(["p"], "To load levels or designs, use ?levelId or ?designId"));
 		helpDiv.appendChild(chainElement(["p", "b"], "Examples"));
 		helpDiv.appendChild(chainElement(["p"], linkElement(self_url_full() + "?levelId=646726")));
 		helpDiv.appendChild(chainElement(["p"], linkElement(self_url_full() + "?designId=12483401")));
 
-        notification.appendChild(helpDiv);
-    }
+    notification.appendChild(helpDiv);
+  }
 }
 
-let response_promise = fetch(FC_URL + "/retrieveLevel.php", {
-	method: "POST",
-	headers: {
-		'Content-Type': 'application/x-www-form-urlencoded'
-	},
-	body: new URLSearchParams({
-		"id":         design_id ? design_id : level_id,
-		"loadDesign": design_id ? "1" : "0",
-	})
+for (const [key, value] of params) {
+  if (key.match(/.+DesignId.*/g)) {
+    additional_design_ids.push(value);
+  }
+}
+
+function openInSteam() {
+  let steamUrl =
+    "fantasticcontraption1:" +
+    (design_id ? "designId=" + design_id : "levelId=" + level_id);
+  window.location = steamUrl;
+}
+
+steam_button.addEventListener("click", openInSteam);
+
+let module_buffer_promise_list = [module_promise];
+
+function append_design(i_level_id, i_design_id) {
+  let response_promise = fetch(FC_URL + "/retrieveLevel.php", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      id: i_design_id ? i_design_id : i_level_id,
+      loadDesign: i_design_id ? "1" : "0",
+    }),
+  });
+
+  let buffer_promise = response_promise.then((resp) => resp.arrayBuffer());
+  module_buffer_promise_list.push(buffer_promise);
+}
+append_design(level_id, design_id);
+additional_design_ids.forEach((i_design_id) => {
+  append_design(undefined, i_design_id);
 });
 
-let buffer_promise = response_promise.then((resp) => resp.arrayBuffer());
+let module_buffer_promise = Promise.all(module_buffer_promise_list);
 
-let module_buffer_promise = Promise.all([module_promise, buffer_promise]);
-
-module_buffer_promise.then(init_module);
+module_buffer_promise.then(init_module).catch((err) => {
+  const notification = document.getElementById("notification");
+  if (notification) {
+    const errDiv = document.createElement("div");
+    errDiv.appendChild(chainElement(["p", "b"], "Failed to load fcsim.wasm"));
+    errDiv.appendChild(chainElement(["p"], String(err)));
+    notification.appendChild(errDiv);
+  }
+  console.error("Failed to initialise fcsim module:", err);
+});

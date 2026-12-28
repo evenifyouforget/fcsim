@@ -1,15 +1,13 @@
-# Simple workflow for deploying static content to GitHub Pages
-name: Deploy static content to Pages
+# Workflow for CI checks on PRs and deployment to GitHub Pages on push to main
+name: CI/CD Pipeline for Pages
 
 on:
-  # Runs on pushes targeting the default branch
   push:
-    branches: ["main"]
+    branches: ["main", "v6-deploy"]
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
   pages: write
@@ -22,24 +20,60 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      # ── Checkout v6-deploy (frozen artifacts) and merge main on top ──────────
+      - name: Checkout v6-deploy
         uses: actions/checkout@v4
         with:
-          ref: 'v2.0-beta-build'
+          ref: v6-deploy
+          fetch-depth: 0
+
+      - name: Fetch all tags
+        run: git fetch --force --tags
+
+      - name: Merge main into v6-deploy
+        run: |
+          git config --global user.email "actions@github.com"
+          git config --global user.name "GitHub Actions Bot"
+          git fetch origin main
+          git merge origin/main --no-edit -Xtheirs
+
+      # ── Build main (the merged checkout above) ──────────────────────────────
+      - name: Cache venv for main
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-main-${{ hashFiles('requirements*.txt', 'install_requirements.sh') }}
+
+      - name: Install requirements (main)
+        run: bash install_requirements.sh
+
+      - name: Add venv to PATH
+        run: echo "$PWD/.venv/bin" >> $GITHUB_PATH
+
+      - name: Build main with scons
+        run: scons
+
+      # ── Build each feature branch listed in deploy.json ─────────────────────
+      - name: Build feature branches
+        env:
+          VENV_CACHE_DIR: ${{ github.workspace }}/.venv-cache
+        run: bash ./build_subdirs.sh html
+
+      # ── Upload and deploy ────────────────────────────────────────────────────
       - name: Setup Pages
         uses: actions/configure-pages@v5
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload entire repository
           path: 'html/'
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
