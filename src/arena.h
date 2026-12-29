@@ -51,7 +51,7 @@ enum leap_preview_mode_t {
   OPTION_CURSOR, // mirrored cursor
   OPTION_NOTHING,
   OPTION_MAX, // surely there's a better way to cycle enums?
-}
+};
 
 struct arena {
   struct design design;
@@ -129,7 +129,7 @@ struct arena {
   double first_time_victory_timestamp_ms;
 
   // leap preview mode (cycles between options)
-  leap_preview_mode_t leap_preview_mode;
+  enum leap_preview_mode_t leap_preview_mode;
 };
 
 extern bool ui_hide_all;

@@ -1724,7 +1724,7 @@ void mouse_down_rod(struct arena *arena, float x, float y) {
   struct attach_node *att0, *att1;
   bool solid = arena->tool == TOOL_SOLID_ROD;
 
-  block = (struct block *)malloc(sizeof(*block));
+  block = (struct block *)calloc(1, sizeof(*block));
   /* TODO: block->uid not initialised here; known bug — may violate UID ordering
    * invariant if merge_design is called on this design before export reassigns
    * UIDs */
@@ -1780,7 +1780,7 @@ void mouse_down_wheel(struct arena *arena, float x, float y) {
   struct joint *j0;
   struct attach_node *att0;
 
-  block = (struct block *)malloc(sizeof(*block));
+  block = (struct block *)calloc(1, sizeof(*block));
   /* TODO: block->uid not initialised here; known bug — may violate UID ordering
    * invariant if merge_design is called on this design before export reassigns
    * UIDs */

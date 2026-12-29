@@ -506,18 +506,6 @@ static void block_graphics_add_block(struct block_graphics *graphics,
   else
     block_graphics_add_rect(graphics, shell, block->type_id, 2, overlay);
 
-  if (is_leap_shadow_enabled) {
-    if (shell.type == SHELL_CIRC) {
-      shell.circ.x += leap_dx;
-      shell.circ.y += leap_dy;
-      block_graphics_add_circ(graphics, shell, FCSIM_LEAP_VECTOR, overlay);
-    } else {
-      shell.rect.x += leap_dx;
-      shell.rect.y += leap_dy;
-      block_graphics_add_rect(graphics, shell, FCSIM_LEAP_VECTOR, 2, overlay);
-    }
-  }
-
   // in FC the centre joint of a goal circle is white (#25); generate_joints
   // lists the centre first
   bool goal_circle = block->type_id == FCSIM_GOAL_CIRCLE ||
@@ -529,6 +517,21 @@ static void block_graphics_add_block(struct block_graphics *graphics,
                          ? FCSIM_GOAL_CIRCLE_JOINT
                          : FCSIM_JOINT;
     block_graphics_add_joint(graphics, *it, color{0, 0, 0, 0}, joint_type);
+  }
+
+  // do we really not have a is_design_piece()
+  if (is_leap_shadow_enabled && (block->type_id == FCSIM_ROD ||
+  block->type_id == FCSIM_SOLID_ROD ||
+block->type_id == FCSIM_WHEEL ||
+block->type_id == FCSIM_CW_WHEEL ||
+block->type_id == FCSIM_CCW_WHEEL)) {
+      shell.x += leap_dx;
+      shell.y += leap_dy;
+    if (shell.type == SHELL_CIRC) {
+      block_graphics_add_circ(graphics, shell, FCSIM_LEAP_VECTOR, overlay);
+    } else {
+      block_graphics_add_rect(graphics, shell, FCSIM_LEAP_VECTOR, 2, overlay);
+    }
   }
 }
 
@@ -561,15 +564,10 @@ void block_graphics_add_leap_target(block_graphics *graphics, design *design) {
   }
 
   // add the area
-  shell area_shell;
-  area_shell.type = SHELL_RECT;
-  area_shell.rect.w = area.w;
-  area_shell.rect.h = area.h;
-  area_shell.x = area.x + design->leap_dx;
-  area_shell.y = area.y + design->leap_dx;
-  area_shell.angle = 0;
-  block_graphics_add_rect(graphics, area_shell, FCSIM_LEAP_TARGET_AREA, 0,
-                          color{0, 0, 0, 0});
+  area the_area = design->build_area;
+  the_area.x += design->leap_dx;
+  the_area.y += design->leap_dy;
+  block_graphics_add_area(graphics, the_area, FCSIM_LEAP_TARGET_AREA);
 }
 
 void draw_leap_arrow(block_graphics *graphics, design *design) {
@@ -595,8 +593,8 @@ void draw_leap_arrow(block_graphics *graphics, design *design) {
 }
 
 void draw_leap_cursor(block_graphics *graphics, arena *arena, design *design) {
-  const double leap_dx = design->leap_dx;
-  const double leap_dy = design->leap_dy;
+  //const double leap_dx = design->leap_dx;
+  //const double leap_dy = design->leap_dy;
   // TODO
 }
 
@@ -771,7 +769,7 @@ void on_button_clicked(arena *arena, ui_button_single &button) {
   if (button.id == ui_button_id{11, 0}) {
     // rotate leap preview mode
     arena->leap_preview_mode =
-        (arena->leap_preview_mode + 1) % OPTION_MAX;
+        (leap_preview_mode_t)((arena->leap_preview_mode + 1) % OPTION_MAX);
   }
 }
 

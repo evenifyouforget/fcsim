@@ -597,7 +597,7 @@ static void add_wheel(struct design *design, struct block *block,
 
 static void add_level_block(struct design *design,
                             struct xml_block *xml_block) {
-  struct block *block = malloc(sizeof(*block));
+  struct block *block = calloc(1, sizeof(*block));
 
   block->prev = NULL;
   block->next = NULL;
@@ -636,7 +636,7 @@ static void add_level_block(struct design *design,
 
 static void add_player_block(struct design *design,
                              struct xml_block *xml_block) {
-  struct block *block = malloc(sizeof(*block));
+  struct block *block = calloc(1, sizeof(*block));
 
   block->prev = NULL;
   block->next = NULL;
