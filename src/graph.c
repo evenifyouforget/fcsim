@@ -72,6 +72,7 @@ static void init_attach_list(struct attach_list *list) {
   list->tail = NULL;
 }
 
+// types x palettes x (outline, fill)
 uint32_t piece_color_table[FCSIM_NUM_TYPES][2 * FCSIM_NUM_PALETTES] = {
     {0xff007f09, 0xff01be02, 0xff13e722, 0xff1b6c1b, 0xffdbe3ec,
      0xff14243c}, // FCSIM_STAT_RECT
@@ -117,6 +118,10 @@ uint32_t piece_color_table[FCSIM_NUM_TYPES][2 * FCSIM_NUM_PALETTES] = {
      0xcc00ffff}, // FCSIM_HIT_TEST_SELECTED
     {0x00ffffff, 0xffffffff, 0x00ffffff, 0xffffffff, 0x00ffffff,
      0xffffffff}, // FCSIM_GOAL_CIRCLE_JOINT
+    {0xff7878ee, 0xffbedcf8, 0xff9393f5, 0xff0e0b54, 0xff2d22e1,
+     0xff060e2d}, // FCSIM_LEAP_TARGET_AREA
+    {0xff7878ee, 0xffbedcf8, 0xff9393f5, 0xff0e0b54, 0xff2d22e1,
+     0xff060e2d}, // FCSIM_LEAP_VECTOR
                   // FCSIM_NUM_TYPES
 };
 uint32_t piece_color_palette_offset = 0;

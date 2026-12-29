@@ -186,7 +186,9 @@ extern struct material water_rod_material;
 #define FCSIM_HIT_TEST_CANDIDATE 19
 #define FCSIM_HIT_TEST_SELECTED 20
 #define FCSIM_GOAL_CIRCLE_JOINT 21 /* centre joint of goal circles (#25) */
-#define FCSIM_NUM_TYPES 22
+#define FCSIM_LEAP_TARGET_AREA 22
+#define FCSIM_LEAP_VECTOR 23
+#define FCSIM_NUM_TYPES 24
 #define FCSIM_NUM_PALETTES 3
 
 extern uint32_t piece_color_table[FCSIM_NUM_TYPES][2 * FCSIM_NUM_PALETTES];
@@ -213,6 +215,7 @@ struct block {
                        reassigns UIDs */
   uint8_t type_id;
   b2Body *body;
+  bool is_leap_target; // if true, used to calculate leap vector, and doesn't generate a box2d body
 };
 
 void get_color_by_type(int, int, struct color *);
@@ -259,6 +262,8 @@ struct design {
                           recalculate_design_checksum(); 0 until first
                           recalculation. Shown as base-36 in the debug overlay
                           alongside [OK] (matches expect) or [!] (mismatch). */
+  double leap_dx; // cached leap vector
+  double leap_dy;
 };
 
 enum shell_type {
