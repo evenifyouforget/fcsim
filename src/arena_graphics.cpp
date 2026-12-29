@@ -481,7 +481,15 @@ void block_graphics_add_joint(block_graphics *graphics, joint joint,
 }
 
 static void block_graphics_add_block(struct block_graphics *graphics,
-                                     struct block *block) {
+                                     struct block *block,
+                                    bool is_leap_shadow_enabled,
+                                  double leap_dx,
+                                double leap_dy) {
+  if(block->is_leap_target) {
+    // already drawn elsewhere by special logic, so skip it here
+    return;
+  }
+
   struct shell shell = get_shell(block);
 
   color overlay;
@@ -498,6 +506,16 @@ static void block_graphics_add_block(struct block_graphics *graphics,
     block_graphics_add_circ(graphics, shell, block->type_id, overlay);
   else
     block_graphics_add_rect(graphics, shell, block->type_id, 2, overlay);
+
+  if(is_leap_shadow_enabled) {
+    if (shell.type == SHELL_CIRC) {
+      block_graphics_add_circ(graphics, shell, FCSIM_LEAP_VECTOR, overlay);
+    }
+    else {
+block_graphics_add_rect(graphics, shell, FCSIM_LEAP_VECTOR, 2, overlay);
+    }
+      
+  }
 
   // in FC the centre joint of a goal circle is white (#25); generate_joints
   // lists the centre first
@@ -536,6 +554,30 @@ void block_graphics_push_and_bind(block_graphics *graphics) {
 
 static void draw_hit_test_crosshairs(struct arena *arena);
 
+void block_graphics_add_leap_target(block_graphics* graphics, design* design) {
+  if(!is_design_leaping(design)) {
+    return;
+  }
+
+  // add the area
+  shell area_shell;
+  area_shell.type = SHELL_RECT;
+  area_shell.rect.w = area.w;
+  area_shell.rect.h = area.h;
+  area_shell.x = area.x + design->leap_dx;
+  area_shell.y = area.y + design->leap_dx;
+  area_shell.angle = 0;
+  block_graphics_add_rect(graphics, area_shell, FCSIM_LEAP_TARGET_AREA, 0, color{0, 0, 0, 0});
+}
+
+void draw_leap_arrow(design* design) {
+  // TODO
+}
+
+void draw_leap_cursor(arena* arena, design* design) {
+  // TODO
+}
+
 void block_graphics_reset(arena *arena, struct design *design) {
   block_graphics *graphics = (block_graphics *)arena->block_graphics_v2;
 
@@ -545,17 +587,26 @@ void block_graphics_reset(arena *arena, struct design *design) {
   graphics->clear();
 
   // fill all layers
+  block_graphics_add_leap_target(graphics, design);
   block_graphics_add_area(graphics, design->build_area, FCSIM_BUILD_AREA);
   block_graphics_add_area(graphics, design->goal_area, FCSIM_GOAL_AREA);
 
+  bool is_leap_shadow_enabled = is_design_leaping(design) && arena->leap_preview_mode == OPTION_SHADOW;
+
   struct block *block;
   for (block = design->level_blocks.head; block; block = block->next)
-    block_graphics_add_block(graphics, block);
+    block_graphics_add_block(graphics, block, is_leap_shadow_enabled, design->leap_dx, design->leap_dy);
 
   for (block = design->design_blocks.head; block; block = block->next)
-    block_graphics_add_block(graphics, block);
+    block_graphics_add_block(graphics, block, is_leap_shadow_enabled, design->leap_dx, design->leap_dy);
 
   draw_hit_test_crosshairs(arena);
+  if(is_design_leaping(design) && arena->leap_preview_mode == OPTION_ARROW) {
+    draw_leap_arrow(design);
+  }
+  if(is_design_leaping(design) && arena->leap_preview_mode == OPTION_CURSOR) {
+    draw_leap_cursor(arena, design);
+  }
 }
 
 void block_graphics_draw(struct block_graphics *graphics, struct view *view,
