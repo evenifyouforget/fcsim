@@ -572,11 +572,31 @@ void block_graphics_add_leap_target(block_graphics *graphics, design *design) {
                           color{0, 0, 0, 0});
 }
 
-void draw_leap_arrow(design *design) {
-  // TODO
+void draw_leap_arrow(block_graphics *graphics, design *design) {
+  const double LINE_RADIUS = 4;
+  const double leap_dx = design->leap_dx;
+  const double leap_dy = design->leap_dy;
+  const double ax = design->build_area.x;
+  const double ay = design->build_area.y;
+  const double bx = ax + leap_dx;
+  const double by = ay + leap_dy;
+  const b2Vec2 a{ax, ay};
+  const b2Vec2 b{bx, by};
+  const double ARM_WIDTH = 0.1;
+  const b2Vec2 c{bx + (-leap_dx + leap_dy) * ARM_WIDTH, by + (-leap_dy - leap_dx) * ARM_WIDTH};
+  const b2Vec2 d{bx + (-leap_dx - leap_dy) * ARM_WIDTH, by + (-leap_dy + leap_dx) * ARM_WIDTH};
+
+  block_graphics_add_line(graphics, a, b, LINE_RADIUS,
+                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+  block_graphics_add_line(graphics, c, b, LINE_RADIUS,
+                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+  block_graphics_add_line(graphics, d, b, LINE_RADIUS,
+                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
 }
 
-void draw_leap_cursor(arena *arena, design *design) {
+void draw_leap_cursor(block_graphics *graphics, arena *arena, design *design) {
+  const double leap_dx = design->leap_dx;
+  const double leap_dy = design->leap_dy;
   // TODO
 }
 
@@ -594,7 +614,7 @@ void block_graphics_reset(arena *arena, struct design *design) {
   block_graphics_add_area(graphics, design->goal_area, FCSIM_GOAL_AREA);
 
   bool is_leap_shadow_enabled =
-      is_design_leaping(design) && arena->leap_preview_mode == OPTION_SHADOW;
+      is_design_leaping(design) && !design->design_has_leaped_in_playback && arena->leap_preview_mode == OPTION_SHADOW;
 
   struct block *block;
   for (block = design->level_blocks.head; block; block = block->next)
@@ -607,10 +627,10 @@ void block_graphics_reset(arena *arena, struct design *design) {
 
   draw_hit_test_crosshairs(arena);
   if (is_design_leaping(design) && arena->leap_preview_mode == OPTION_ARROW) {
-    draw_leap_arrow(design);
+    draw_leap_arrow(graphics, design);
   }
   if (is_design_leaping(design) && arena->leap_preview_mode == OPTION_CURSOR) {
-    draw_leap_cursor(arena, design);
+    draw_leap_cursor(graphics, arena, design);
   }
 }
 
@@ -747,6 +767,11 @@ void on_button_clicked(arena *arena, ui_button_single &button) {
     // rotate color palette
     piece_color_palette_offset =
         (piece_color_palette_offset + 1) % FCSIM_NUM_PALETTES;
+  }
+  if (button.id == ui_button_id{11, 0}) {
+    // rotate leap preview mode
+    arena->leap_preview_mode =
+        (arena->leap_preview_mode + 1) % OPTION_MAX;
   }
 }
 
@@ -989,6 +1014,12 @@ extern "C" void regenerate_ui_buttons(struct arena *arena) {
     ui_button_single button{{10, 0}, vw - 30, vh - 55 - 30 * 1.5f, 70, 30, 2};
     button.texts.push_back(ui_button_text{"Change", 1, 0, 5});
     button.texts.push_back(ui_button_text{"Color", 1, 0, -5});
+    all_buttons->buttons.push_back(button);
+  }
+  {
+    ui_button_single button{{11, 0}, vw - 30, vh - 55 - 30 * 2.5f, 70, 30, 2};
+    button.texts.push_back(ui_button_text{"Leap", 1, 0, 5});
+    button.texts.push_back(ui_button_text{"Preview", 1, 0, -5});
     all_buttons->buttons.push_back(button);
   }
 }
