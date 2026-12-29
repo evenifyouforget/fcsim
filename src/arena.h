@@ -154,6 +154,10 @@ void arena_mouse_button_up_event(struct arena *arena, int button);
 void arena_mouse_button_down_event(struct arena *arena, int button);
 void arena_size_event(struct arena *arena, float w, float h);
 
+bool inside_area(struct area *area, double x, double y);
+void pixel_to_world(struct view *view, int x, int y, float *x_world,
+                    float *y_world);
+
 bool is_design_legal(struct design *design);
 
 bool goal_blocks_inside_goal_area(struct design *design);
