@@ -520,13 +520,12 @@ static void block_graphics_add_block(struct block_graphics *graphics,
   }
 
   // do we really not have a is_design_piece()
-  if (is_leap_shadow_enabled && (block->type_id == FCSIM_ROD ||
-  block->type_id == FCSIM_SOLID_ROD ||
-block->type_id == FCSIM_WHEEL ||
-block->type_id == FCSIM_CW_WHEEL ||
-block->type_id == FCSIM_CCW_WHEEL)) {
-      shell.x += leap_dx;
-      shell.y += leap_dy;
+  if (is_leap_shadow_enabled &&
+      (block->type_id == FCSIM_ROD || block->type_id == FCSIM_SOLID_ROD ||
+       block->type_id == FCSIM_WHEEL || block->type_id == FCSIM_CW_WHEEL ||
+       block->type_id == FCSIM_CCW_WHEEL)) {
+    shell.x += leap_dx;
+    shell.y += leap_dy;
     if (shell.type == SHELL_CIRC) {
       block_graphics_add_circ(graphics, shell, FCSIM_LEAP_VECTOR, overlay);
     } else {
@@ -581,18 +580,20 @@ void draw_leap_arrow(block_graphics *graphics, design *design) {
   const b2Vec2 a{ax, ay};
   const b2Vec2 b{bx, by};
   const double ARM_WIDTH = 0.1;
-  const b2Vec2 c{bx + (-leap_dx + leap_dy) * ARM_WIDTH, by + (-leap_dy - leap_dx) * ARM_WIDTH};
-  const b2Vec2 d{bx + (-leap_dx - leap_dy) * ARM_WIDTH, by + (-leap_dy + leap_dx) * ARM_WIDTH};
+  const b2Vec2 c{bx + (-leap_dx + leap_dy) * ARM_WIDTH,
+                 by + (-leap_dy - leap_dx) * ARM_WIDTH};
+  const b2Vec2 d{bx + (-leap_dx - leap_dy) * ARM_WIDTH,
+                 by + (-leap_dy + leap_dx) * ARM_WIDTH};
 
   block_graphics_add_line(graphics, a, b, LINE_RADIUS,
-                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+                          get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
   block_graphics_add_line(graphics, c, b, LINE_RADIUS,
-                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+                          get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
   block_graphics_add_line(graphics, d, b, LINE_RADIUS,
-                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+                          get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
 }
 
-void draw_leap_cursor_single(block_graphics* graphics, double ax, double ay) {
+void draw_leap_cursor_single(block_graphics *graphics, double ax, double ay) {
   const double LINE_RADIUS = 4;
   const double INNER_OFFSET = 4;
   const double OUTER_OFFSET = 4;
@@ -605,19 +606,19 @@ void draw_leap_cursor_single(block_graphics* graphics, double ax, double ay) {
   const b2Vec2 b4{ax - INNER_OFFSET, ay - INNER_OFFSET};
   const b2Vec2 c4{b4.x - OUTER_OFFSET, b4.y - OUTER_OFFSET};
   block_graphics_add_line(graphics, b1, c1, LINE_RADIUS,
-                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+                          get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
   block_graphics_add_line(graphics, b2, c2, LINE_RADIUS,
-                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+                          get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
   block_graphics_add_line(graphics, b3, c3, LINE_RADIUS,
-                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+                          get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
   block_graphics_add_line(graphics, b4, c4, LINE_RADIUS,
-                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+                          get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
 }
 
 void draw_leap_cursor(block_graphics *graphics, arena *arena, design *design) {
   const double leap_dx = design->leap_dx;
   const double leap_dy = design->leap_dy;
-  
+
   int x = arena->cursor_x;
   int y = arena->cursor_y;
   float x_world;
@@ -625,10 +626,12 @@ void draw_leap_cursor(block_graphics *graphics, arena *arena, design *design) {
 
   pixel_to_world(&arena->view, x, y, &x_world, &y_world);
 
-  if (!inside_area(&arena->design.build_area, x_world, y_world))return;
+  if (!inside_area(&arena->design.build_area, x_world, y_world))
+    return;
 
   draw_leap_cursor_single(graphics, x_world, y_world);
-  draw_leap_cursor_single(graphics, x_world + design->leap_dx, y_world + design->leap_dy);
+  draw_leap_cursor_single(graphics, x_world + design->leap_dx,
+                          y_world + design->leap_dy);
 }
 
 void block_graphics_reset(arena *arena, struct design *design) {
@@ -644,8 +647,9 @@ void block_graphics_reset(arena *arena, struct design *design) {
   block_graphics_add_area(graphics, design->build_area, FCSIM_BUILD_AREA);
   block_graphics_add_area(graphics, design->goal_area, FCSIM_GOAL_AREA);
 
-  bool is_leap_shadow_enabled =
-      is_design_leaping(design) && !design->design_has_leaped_in_playback && arena->leap_preview_mode == OPTION_SHADOW;
+  bool is_leap_shadow_enabled = is_design_leaping(design) &&
+                                !design->design_has_leaped_in_playback &&
+                                arena->leap_preview_mode == OPTION_SHADOW;
 
   struct block *block;
   for (block = design->level_blocks.head; block; block = block->next)
