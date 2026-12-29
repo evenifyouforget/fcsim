@@ -335,8 +335,8 @@ static double fmod360(double a) {
   return r;
 }
 
-bool flash_block_inside(struct block *block, double x0, double x1,
-                               double y0, double y1) {
+bool flash_block_inside(struct block *block, double x0, double x1, double y0,
+                        double y1) {
   struct shell shell;
   double ex, ey, x, y;
 

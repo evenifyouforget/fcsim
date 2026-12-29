@@ -238,10 +238,10 @@ static int64_t ticks_due(arena *the_arena, double now) {
   return due < 1 ? 0 : (int64_t)due;
 }
 
-void apply_leap(b2World* world, design* design) {
+void apply_leap(b2World *world, design *design) {
   world->design_has_leaped = true;
 
-  for (block* block = design->design_blocks.head; block; block = block->next) {
+  for (block *block = design->design_blocks.head; block; block = block->next) {
     if (!block->goal && block->body != NULL) {
       block->body->m_position.x += design->leap_dx;
       block->body->m_position.y += design->leap_dy;
@@ -250,8 +250,9 @@ void apply_leap(b2World* world, design* design) {
 }
 
 // apply after step()
-void check_apply_leap(b2World* world, design* design) {
-  if(design == NULL || world == NULL || world->design_has_leaped || !is_design_leaping(design)) {
+void check_apply_leap(b2World *world, design *design) {
+  if (design == NULL || world == NULL || world->design_has_leaped ||
+      !is_design_leaping(design)) {
     return;
   }
 
