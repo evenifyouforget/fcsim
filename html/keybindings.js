@@ -54,8 +54,9 @@ const KEYBINDINGS = [
   },
   {
     section: "Overlay",
-    bindings: [{ key: "Shift + H", description: "Toggle all overlays" },
-      { key: "B", description: "Cycle leap preview mode" }
+    bindings: [
+      { key: "Shift + H", description: "Toggle all overlays" },
+      { key: "B", description: "Cycle leap preview mode" },
     ],
   },
 ];
