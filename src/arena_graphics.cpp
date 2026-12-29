@@ -508,8 +508,12 @@ static void block_graphics_add_block(struct block_graphics *graphics,
 
   if (is_leap_shadow_enabled) {
     if (shell.type == SHELL_CIRC) {
+      shell.circ.x += leap_dx;
+      shell.circ.y += leap_dy;
       block_graphics_add_circ(graphics, shell, FCSIM_LEAP_VECTOR, overlay);
     } else {
+      shell.rect.x += leap_dx;
+      shell.rect.y += leap_dy;
       block_graphics_add_rect(graphics, shell, FCSIM_LEAP_VECTOR, 2, overlay);
     }
   }
