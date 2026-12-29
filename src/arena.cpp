@@ -595,6 +595,10 @@ void arena_key_down_event(struct arena *arena, int key) {
   case 54: /* C */
     arena->tool_hidden = TOOL_CCW_WHEEL;
     break;
+  case 56: /* B */
+    arena->leap_preview_mode =
+        (leap_preview_mode_t)((arena->leap_preview_mode + 1) % OPTION_MAX);
+    break;
   case 10: /* 1 */
     change_speed_preset(arena, 1);
     break;

@@ -569,6 +569,7 @@ function to_key(code) {
   if (code == "KeyU") return 30;
   if (code == "KeyW") return 25;
   if (code == "KeyC") return 54;
+  if (code == "KeyB") return 56;
   if (code == "Digit1") return 10;
   if (code == "Digit2") return 11;
   if (code == "Digit3") return 12;
