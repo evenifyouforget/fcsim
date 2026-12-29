@@ -58,6 +58,8 @@ void b2World_ctor(b2World *world, const b2AABB *worldAABB, b2Vec2 gravity,
   b2BodyDef bd;
   b2BodyDef_ctor(&bd);
   world->m_groundBody = b2World_CreateBody(world, &bd);
+
+  world->design_has_leaped = false;
 }
 
 void b2World_dtor(b2World *world) {

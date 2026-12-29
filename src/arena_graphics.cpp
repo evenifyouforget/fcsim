@@ -15,6 +15,7 @@ extern "C" {
 #include "gl.h"
 #include "graph.h"
 #include <box2d/b2Body.h>
+#include <box2d/b2World.h>
 }
 #include "arena.hpp"
 #include "math.h"
@@ -645,7 +646,8 @@ void block_graphics_reset(arena *arena, struct design *design) {
   block_graphics_add_area(graphics, design->goal_area, FCSIM_GOAL_AREA);
 
   bool is_leap_shadow_enabled = is_design_leaping(design) &&
-                                !design->design_has_leaped_in_playback &&
+                                arena->world != NULL &&
+                                !arena->world->design_has_leaped &&
                                 arena->leap_preview_mode == OPTION_SHADOW;
 
   struct block *block;

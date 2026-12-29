@@ -75,6 +75,9 @@ struct b2World {
   b2Body *m_groundBody;
 
   b2CollisionFilter m_filter;
+
+  // there isn't a separate sim state struct, so I put it here
+  bool design_has_leaped;
 };
 
 #ifdef __cplusplus

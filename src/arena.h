@@ -157,6 +157,9 @@ void arena_size_event(struct arena *arena, float w, float h);
 bool inside_area(struct area *area, double x, double y);
 void pixel_to_world(struct view *view, int x, int y, float *x_world,
                     float *y_world);
+bool flash_block_inside(struct block *block, double x0, double x1,
+                               double y0, double y1);
+double flash_twips(double v);
 
 bool is_design_legal(struct design *design);
 

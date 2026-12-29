@@ -314,7 +314,7 @@ static int block_inside_area(struct block *block, struct area *area);
  * condition.
  */
 /* (the web build's libc has no trunc/fmod/INFINITY, so these avoid them) */
-static double flash_twips(double v) {
+double flash_twips(double v) {
   double t = v * 20.0;
   /* out of int32 range (or NaN): Flash stores 0x80000000 twips */
   if (!(t > -2147483648.0 && t < 2147483648.0))
@@ -335,7 +335,7 @@ static double fmod360(double a) {
   return r;
 }
 
-static bool flash_block_inside(struct block *block, double x0, double x1,
+bool flash_block_inside(struct block *block, double x0, double x1,
                                double y0, double y1) {
   struct shell shell;
   double ex, ey, x, y;
@@ -426,7 +426,6 @@ void stop(struct arena *arena) {
   arena->world = gen_world(&arena->design);
   // clear_interval(arena->ival);
   arena->first_time_victory_triggered = false; // let the screen trigger again
-  arena->design.design_has_leaped_in_playback = false;
 }
 
 void change_speed(struct arena *arena, int ms, int multiply) {

@@ -9,6 +9,7 @@
 #include "arena.hpp"
 #include "interval.h"
 #include "stl_compat.h"
+#include <box2d/b2World.h>
 
 struct checksum_state_t {
   uint64_t value = 0;
@@ -237,6 +238,40 @@ static int64_t ticks_due(arena *the_arena, double now) {
   return due < 1 ? 0 : (int64_t)due;
 }
 
+void apply_leap(b2World* world, design* design) {
+  world->design_has_leaped = true;
+
+  for (block* block = design->design_blocks.head; block; block = block->next) {
+    if (!block->goal && block->body != NULL) {
+      block->body->m_position.x += design->leap_dx;
+      block->body->m_position.y += design->leap_dy;
+    }
+  }
+}
+
+// apply after step()
+void check_apply_leap(b2World* world, design* design) {
+  if(design == NULL || world == NULL || world->design_has_leaped || !is_design_leaping(design)) {
+    return;
+  }
+
+  struct area *g = &design->goal_area;
+  double gx = flash_twips(g->x), gy = flash_twips(g->y);
+  double x0 = gx - g->w / 2, x1 = gx + g->w / 2;
+  double y0 = gy - g->h / 2, y1 = gy + g->h / 2;
+  struct block *block;
+
+  for (block = design->design_blocks.head; block; block = block->next) {
+    if (block->goal) {
+      if (flash_block_inside(block, x0, x1, y0, y1)) {
+        // there is a goal piece in the goal area. trigger leap
+        apply_leap(world, design);
+        return;
+      }
+    }
+  }
+}
+
 extern "C" void tick_func(void *arg) {
   arena *the_arena = (arena *)arg;
 
@@ -275,6 +310,7 @@ extern "C" void tick_func(void *arg) {
     }
 #endif
     step(the_arena->world);
+    check_apply_leap(the_arena->world, &the_arena->design);
     the_arena->tick++;
     if (clocked)
       the_arena->clock_ticks++;
@@ -327,6 +363,7 @@ extern "C" void tick_func(void *arg) {
     while (all_trails->accepting()) {
       all_trails->submit_frame(the_arena->preview_design);
       step(the_arena->preview_world);
+      check_apply_leap(the_arena->preview_world, the_arena->preview_design);
       if (is_preview_design_legal &&
           goal_blocks_inside_goal_area(the_arena->preview_design)) {
         the_arena->preview_has_won = true;

@@ -265,8 +265,6 @@ struct design {
                           alongside [OK] (matches expect) or [!] (mismatch). */
   double leap_dx;      // cached leap vector
   double leap_dy;
-  // this really belongs on the sim state but I wasn't sure how to add it there
-  bool design_has_leaped_in_playback;
 };
 
 enum shell_type {
