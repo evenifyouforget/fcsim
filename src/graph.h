@@ -215,7 +215,8 @@ struct block {
                        reassigns UIDs */
   uint8_t type_id;
   b2Body *body;
-  bool is_leap_target; // if true, used to calculate leap vector, and doesn't generate a box2d body
+  bool is_leap_target; // if true, used to calculate leap vector, and doesn't
+                       // generate a box2d body
 };
 
 void get_color_by_type(int, int, struct color *);
@@ -262,7 +263,7 @@ struct design {
                           recalculate_design_checksum(); 0 until first
                           recalculation. Shown as base-36 in the debug overlay
                           alongside [OK] (matches expect) or [!] (mismatch). */
-  double leap_dx; // cached leap vector
+  double leap_dx;      // cached leap vector
   double leap_dy;
 };
 
@@ -334,6 +335,6 @@ bool share_block(struct design *design, struct joint *j1, struct joint *j2);
 // deep copy, except all b2body are set to nullptr
 struct design *clean_copy_design(struct design *);
 
-bool is_design_leaping(struct design*);
+bool is_design_leaping(struct design *);
 
 #endif
