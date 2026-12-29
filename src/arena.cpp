@@ -403,7 +403,7 @@ bool goal_blocks_inside_goal_area(struct design *design) {
 
   if (!design->has_leaped) {
 		bool leap = false;
-		for (block = design->player_blocks.head; block; block = block->next) {
+		for (block = design->design_blocks.head; block; block = block->next) {
 			if (block->goal) {
 				if (block_inside_area(block, &design->goal_area))
 					leap = true;
@@ -413,7 +413,7 @@ bool goal_blocks_inside_goal_area(struct design *design) {
 			design->has_leaped = true;
 			const double leap_dx = design->goal_area.x - design->build_area.x;
 			const double leap_dy = design->goal_area.y - design->build_area.y;
-			for (block = design->player_blocks.head; block; block = block->next) {
+			for (block = design->design_blocks.head; block; block = block->next) {
 				if (!block->goal) {
 					// teleport
 					block->body->m_position.x += leap_dx;
