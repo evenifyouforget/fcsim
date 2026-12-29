@@ -120,8 +120,8 @@ struct arena {
   bool first_time_victory_triggered;
   double first_time_victory_timestamp_ms;
 
-  // bleap preview mode (cycles between options)
-  int bleap_preview_mode;
+  // leap preview mode (cycles between options)
+  int leap_preview_mode;
 };
 
 extern bool ui_hide_all;

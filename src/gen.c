@@ -151,6 +151,10 @@ void rod_set_geometry_from_ends(struct rod *rod) {
 }
 
 void gen_block(b2World *world, struct block *block) {
+  if(block->is_leap_target) {
+    return;
+  }
+
   struct material *mat = block->material;
   struct shell shell;
   b2BoxDef box_def;
