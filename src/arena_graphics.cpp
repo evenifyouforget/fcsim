@@ -592,10 +592,43 @@ void draw_leap_arrow(block_graphics *graphics, design *design) {
                               get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
 }
 
+void draw_leap_cursor_single(block_graphics* graphics, double ax, double ay) {
+  const double LINE_RADIUS = 4;
+  const double INNER_OFFSET = 4;
+  const double OUTER_OFFSET = 4;
+  const b2Vec2 b1{ax + INNER_OFFSET, ay + INNER_OFFSET};
+  const b2Vec2 c1{b1.x + OUTER_OFFSET, b1.y + OUTER_OFFSET};
+  const b2Vec2 b2{ax - INNER_OFFSET, ay + INNER_OFFSET};
+  const b2Vec2 c2{b2.x - OUTER_OFFSET, b2.y + OUTER_OFFSET};
+  const b2Vec2 b3{ax + INNER_OFFSET, ay - INNER_OFFSET};
+  const b2Vec2 c3{b3.x + OUTER_OFFSET, b3.y - OUTER_OFFSET};
+  const b2Vec2 b4{ax - INNER_OFFSET, ay - INNER_OFFSET};
+  const b2Vec2 c4{b4.x - OUTER_OFFSET, b4.y - OUTER_OFFSET};
+  block_graphics_add_line(graphics, b1, c1, LINE_RADIUS,
+                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+  block_graphics_add_line(graphics, b2, c2, LINE_RADIUS,
+                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+  block_graphics_add_line(graphics, b3, c3, LINE_RADIUS,
+                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+  block_graphics_add_line(graphics, b4, c4, LINE_RADIUS,
+                              get_color_by_type(FCSIM_LEAP_VECTOR, 0), 4);
+}
+
 void draw_leap_cursor(block_graphics *graphics, arena *arena, design *design) {
-  //const double leap_dx = design->leap_dx;
-  //const double leap_dy = design->leap_dy;
-  // TODO
+  const double leap_dx = design->leap_dx;
+  const double leap_dy = design->leap_dy;
+  
+  int x = arena->cursor_x;
+  int y = arena->cursor_y;
+  float x_world;
+  float y_world;
+
+  pixel_to_world(&arena->view, x, y, &x_world, &y_world);
+
+  if (!inside_area(&arena->design.build_area, x_world, y_world))return;
+
+  draw_leap_cursor_single(graphics, x_world, y_world);
+  draw_leap_cursor_single(graphics, x_world + design->leap_dx, y_world + design->leap_dy);
 }
 
 void block_graphics_reset(arena *arena, struct design *design) {
