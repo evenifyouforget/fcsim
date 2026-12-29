@@ -243,7 +243,7 @@ void apply_leap(b2World *world, design *design) {
   world->design_has_leaped = true;
 
   for (block *block = design->design_blocks.head; block; block = block->next) {
-    if (!block->goal && block->body != NULL && !b2Body_IsFrozen(block->body)) {
+    if (!block->goal && block->body != NULL) {
       b2Body *body = block->body;
       body->m_position.x += design->leap_dx;
       body->m_position.y += design->leap_dy;

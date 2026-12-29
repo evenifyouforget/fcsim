@@ -35,6 +35,7 @@ double time_precise_ms() { return 0; }
 
 // editor internals not exposed in arena.h
 void mouse_down_tool(struct arena *arena, float x, float y);
+void check_apply_leap(b2World *world, design *design);
 
 // X11 key codes, as in arena_key_down_event
 enum {
@@ -1810,6 +1811,35 @@ static const char BLEAP_SIM_XML[] =
     "<width>100</width><height>100</height></end>"
     "</level><levelId>1</levelId></retrieveLevel>";
 
+static const char BLEAP_FROZEN_WEIGHT_XML[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><retrieveLevel><level>"
+    "<levelBlocks>"
+    "<DynamicRectangle><rotation>0</rotation>"
+    "<position><x>500</x><y>-100</y></position>"
+    "<width>200</width><height>200</height></DynamicRectangle>"
+    "</levelBlocks><playerBlocks>"
+    "<NoSpinWheel id=\"1\"><rotation>0</rotation>"
+    "<position><x>0</x><y>0</y></position>"
+    "<width>40</width><height>40</height></NoSpinWheel>"
+    "<NoSpinWheel id=\"2\"><rotation>0</rotation>"
+    "<position><x>0</x><y>100</y></position>"
+    "<width>40</width><height>40</height></NoSpinWheel>"
+    "<SolidRod id=\"3\"><rotation>1.5707963267948966</rotation>"
+    "<position><x>0</x><y>50</y></position>"
+    "<width>100</width><height>8</height>"
+    "<joints><jointedTo>1</jointedTo><jointedTo>2</jointedTo></joints>"
+    "</SolidRod>"
+    "<JointedDynamicRectangle id=\"4\"><rotation>0</rotation>"
+    "<position><x>-400</x><y>0</y></position>"
+    "<width>20</width><height>20</height>"
+    "<goalBlock>true</goalBlock></JointedDynamicRectangle>"
+    "</playerBlocks>"
+    "<start><position><x>0</x><y>0</y></position>"
+    "<width>200</width><height>200</height></start>"
+    "<end><position><x>-400</x><y>0</y></position>"
+    "<width>100</width><height>100</height></end>"
+    "</level><levelId>1</levelId></retrieveLevel>";
+
 static int check_leap_metadata(design *d, const char *label) {
   if (!is_design_leaping(d) || d->leap_dx != 500.0 || d->leap_dy != -100.0) {
     printf("%s: unexpected leap offset (%g, %g)\n", label, d->leap_dx,
@@ -2019,6 +2049,67 @@ static int bleap_target_and_apply_leap(arena *a) {
     printf("design leaped more than once (x=%g)\n", wheel1->body->m_position.x);
     return 1;
   }
+
+  // 4. Frozen (physics-barrier) counterweight stays attached & leaps with
+  //    the rest of the contraption while preserving its frozen state
+  design *fd = load_xml_design(BLEAP_FROZEN_WEIGHT_XML,
+                               sizeof(BLEAP_FROZEN_WEIGHT_XML) - 1);
+  b2World *fw = gen_world(fd);
+  block *w_top = fd->design_blocks.head;
+  block *w_weight = w_top ? w_top->next : nullptr;
+  block *rod = w_weight ? w_weight->next : nullptr;
+  block *f_goal = rod ? rod->next : nullptr;
+  if (!w_top || !w_weight || !rod || !f_goal || !f_goal->goal) {
+    printf("unexpected BLEAP_FROZEN_WEIGHT_XML layout\n");
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  int joints_before = fw->m_jointCount;
+  if (joints_before < 2) {
+    printf("expected counterweight to be jointed (joints=%d)\n", joints_before);
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  b2Body_Freeze(w_weight->body);
+  if (!b2Body_IsFrozen(w_weight->body) ||
+      w_weight->body->m_shapeList->m_proxyId != b2_nullProxy) {
+    printf("expected b2Body_Freeze to freeze weight and drop proxy\n");
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  step(fw);
+  check_apply_leap(fw, fd);
+  if (!fw->design_has_leaped || fabs(w_top->body->m_position.x - 500.0) > 1.0 ||
+      fabs(w_weight->body->m_position.x - 500.0) > 1.0 ||
+      !b2Body_IsFrozen(w_weight->body) ||
+      w_weight->body->m_shapeList->m_proxyId != b2_nullProxy) {
+    printf("expected frozen weight to leap with contraption and stay frozen\n");
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  for (int i = 0; i < 5; i++) {
+    step(fw);
+  }
+  if (fw->m_jointCount != joints_before ||
+      fabs(w_top->body->m_position.x - 500.0) > 5.0 ||
+      fabs(w_weight->body->m_position.x - 500.0) > 5.0 ||
+      fabs((w_weight->body->m_position.y - w_top->body->m_position.y) - 100.0) >
+          5.0) {
+    printf("expected frozen weight to stay attached across post-leap steps "
+           "(joints=%d->%d, top=(%g,%g), weight=(%g,%g))\n",
+           joints_before, fw->m_jointCount, w_top->body->m_position.x,
+           w_top->body->m_position.y, w_weight->body->m_position.x,
+           w_weight->body->m_position.y);
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  free_world(fw, fd);
+  free_design(fd);
   return 0;
 }
 
