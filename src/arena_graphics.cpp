@@ -595,7 +595,7 @@ void draw_leap_arrow(block_graphics *graphics, design *design) {
 
 void draw_leap_cursor_single(block_graphics *graphics, double ax, double ay) {
   const double LINE_RADIUS = 4;
-  const double INNER_OFFSET = 4;
+  const double INNER_OFFSET = 8;
   const double OUTER_OFFSET = 4;
   const b2Vec2 b1{ax + INNER_OFFSET, ay + INNER_OFFSET};
   const b2Vec2 c1{b1.x + OUTER_OFFSET, b1.y + OUTER_OFFSET};
@@ -616,9 +616,6 @@ void draw_leap_cursor_single(block_graphics *graphics, double ax, double ay) {
 }
 
 void draw_leap_cursor(block_graphics *graphics, arena *arena, design *design) {
-  const double leap_dx = design->leap_dx;
-  const double leap_dy = design->leap_dy;
-
   int x = arena->cursor_x;
   int y = arena->cursor_y;
   float x_world;
