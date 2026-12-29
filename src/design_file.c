@@ -589,6 +589,7 @@ struct design *design_from_fcd(const uint8_t *data, size_t len,
     b->uid = -1;
     append_block(&design->level_blocks, b);
   }
+  set_leap_attributes(design);
 
   for (uint32_t i = 0; i < nblocks; i++)
     made[i] = calloc(1, sizeof **made);

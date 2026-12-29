@@ -230,6 +230,7 @@ void arena_init(struct arena *arena, float w, float h, char *xml, int len) {
     arena->state = STATE_NORMAL;
     arena->hover_joint = NULL;
     arena->hover_block = NULL;
+    arena->leap_preview_mode = OPTION_ARROW;
 
     arena_move_init(arena);
     arena_hit_test_init(arena);
