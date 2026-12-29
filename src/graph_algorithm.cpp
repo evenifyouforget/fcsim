@@ -42,6 +42,7 @@ block *_clean_copy(std::unordered_map<void *, void *> &pointer_map,
   CHECK_RETURN(block, old_obj, new_obj);
   CLEAN_COPY(*new_obj, *old_obj, prev);
   CLEAN_COPY(*new_obj, *old_obj, next);
+  new_obj->is_leap_target = old_obj->is_leap_target;
   new_obj->shape = old_obj->shape;
   // the shape holds joint and attach pointers, remap the ones its type uses
   switch (old_obj->shape.type) {
@@ -109,6 +110,8 @@ design *_clean_copy(std::unordered_map<void *, void *> &pointer_map,
   new_obj->modcount = old_obj->modcount;
   new_obj->expect_checksum = old_obj->expect_checksum;
   new_obj->actual_checksum = old_obj->actual_checksum;
+  new_obj->leap_dx = old_obj->leap_dx;
+  new_obj->leap_dy = old_obj->leap_dy;
   return new_obj;
 }
 
