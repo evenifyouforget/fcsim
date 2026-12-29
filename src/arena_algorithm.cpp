@@ -283,7 +283,7 @@ extern "C" void tick_func(void *arg) {
       the_arena->has_won = true;
       the_arena->tick_solve = the_arena->tick;
       if (!the_arena->first_time_victory_triggered) {
-        the_arena->first_time_victory_timestamp_ms = time_start;
+        the_arena->first_time_victory_timestamp_ms = time_precise_ms();
         the_arena->first_time_victory_triggered = true;
       }
       if (the_arena->autostop_on_solve) {

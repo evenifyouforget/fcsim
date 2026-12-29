@@ -25,10 +25,12 @@ extern "C" {
 
 // The front ends provide these (src/timing.cpp natively, JS on the web); the
 // tests have no event loop, as in src/run_single_design.cpp.
+static double fake_time_ms = 0;
+
 extern "C" {
 int set_interval(void (*func)(void *arg), int delay, void *arg) { return 0; }
 void clear_interval(int id) {}
-double time_precise_ms() { return 0; }
+double time_precise_ms() { return fake_time_ms; }
 }
 
 // editor internals not exposed in arena.h
@@ -1739,6 +1741,76 @@ static int ui_hide_all_blocks_clicks_and_toggles(arena *a) {
   return 0;
 }
 
+static const char INSTANT_WIN_XML[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><retrieveLevel><level>"
+    "<levelBlocks></levelBlocks><playerBlocks>"
+    "<JointedDynamicRectangle><rotation>0</rotation>"
+    "<position><x>0</x><y>0</y></position>"
+    "<width>20</width><height>20</height>"
+    "<goalBlock>true</goalBlock></JointedDynamicRectangle>"
+    "</playerBlocks>"
+    "<start><position><x>0</x><y>0</y></position>"
+    "<width>2000</width><height>2000</height></start>"
+    "<end><position><x>0</x><y>0</y></position>"
+    "<width>200</width><height>200</height></end>"
+    "</level><levelId>1</levelId></retrieveLevel>";
+
+// #265: verify victory animation trigger/timestamp lifecycle across init,
+// first solve, stop, re-solve, and design merge.
+static int victory_trigger_lifecycle(arena *a) {
+  a->first_time_victory_triggered = true;
+  a->first_time_victory_timestamp_ms = 99999.0;
+
+  std::vector<char> xml(INSTANT_WIN_XML,
+                        INSTANT_WIN_XML + sizeof(INSTANT_WIN_XML) - 1);
+  arena_init(a, 800, 800, xml.data(), (int)xml.size());
+  if (a->first_time_victory_triggered ||
+      a->first_time_victory_timestamp_ms != 0.0) {
+    printf("expected arena_init to reset victory animation state\n");
+    return 1;
+  }
+
+  fake_time_ms = 4200.0;
+  start_stop(a);
+  a->single_ticks_remaining = 1;
+  tick_func(a);
+  if (!a->has_won || !a->first_time_victory_triggered ||
+      a->first_time_victory_timestamp_ms != 4200.0) {
+    printf("expected first solve to record victory timestamp 4200\n");
+    fake_time_ms = 0.0;
+    return 1;
+  }
+
+  start_stop(a);
+  if (a->first_time_victory_triggered || !a->has_won) {
+    printf("expected stop to reset first_time_victory_triggered\n");
+    fake_time_ms = 0.0;
+    return 1;
+  }
+
+  fake_time_ms = 9000.0;
+  start_stop(a);
+  a->single_ticks_remaining = 1;
+  tick_func(a);
+  if (!a->has_won || !a->first_time_victory_triggered ||
+      a->first_time_victory_timestamp_ms != 9000.0) {
+    printf("expected second solve to record new victory timestamp 9000\n");
+    fake_time_ms = 0.0;
+    return 1;
+  }
+
+  arena_init(a, 800, 800, xml.data(), (int)xml.size());
+  if (a->first_time_victory_triggered ||
+      a->first_time_victory_timestamp_ms != 0.0) {
+    printf("expected merge arena_init to reset victory animation state\n");
+    fake_time_ms = 0.0;
+    return 1;
+  }
+
+  fake_time_ms = 0.0;
+  return 0;
+}
+
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -1769,6 +1841,7 @@ static const scenario SCENARIOS[] = {
     {"fcd_writer_rejects_bad_designs", fcd_writer_rejects_bad_designs},
     {"ui_hide_all_blocks_clicks_and_toggles",
      ui_hide_all_blocks_clicks_and_toggles},
+    {"victory_trigger_lifecycle", victory_trigger_lifecycle},
 };
 
 int main(int argc, char **argv) {
