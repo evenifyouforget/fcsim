@@ -689,6 +689,17 @@ void set_area(struct area *area, struct xml_zone *xml_zone, double expand) {
   area->expand = expand;
 }
 
+void set_leap_attributes(struct design* design) {
+  for (block = xml_level->level_blocks; block; block = block->next) {
+    if(block->type_id == FCSIM_DYN_RECT && block->shape.rect.angle == 0 && block->shape.rect.w == design->build_area.w && block->shape.rect.h == design->build_area.h) {
+      block->is_leap_target = true;
+      design->leap_dx = block->shape.rect.x - design->build_area.x;
+      design->leap_dy = block->shape.rect.y - design->build_area.y;
+      break;
+    }
+  }
+}
+
 void convert_xml(struct xml_level *xml_level, struct design *design) {
   struct xml_block *block;
 
@@ -704,6 +715,8 @@ void convert_xml(struct xml_level *xml_level, struct design *design) {
 
   set_area(&design->build_area, &xml_level->start, 4.0);
   set_area(&design->goal_area, &xml_level->end, 0.0);
+
+  set_leap_attributes(design);
 
   design->level_id = xml_level->level_id;
 }
