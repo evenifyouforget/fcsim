@@ -139,7 +139,14 @@ We are stricter about this for AI than for humans.
 
 ## AI-assisted contributions
 
-AI-written work is welcome under the same rules as everyone's, plus these. AI agents often post from a human's account, so they have to be easy to tell apart.
+AI-written work is acceptable in limited cases:
+
+1. AI-generated GitHub comments/PR descriptions - OK
+2. QA passes on a human-written PR lower in the stack - OK
+3. Fully AI-written code from start to finish - Never allowed to reach production. Prototypes/testing only, and humans should not build the production version on top of the AI branch. Humans should also not copy-paste the AI prototype into the production branch.
+4. Hints and scaffolds - Only if the human already tried to implement the bugfix/feature without AI coding first, and only the minimum amount of help to get the human unstuck.
+
+AI agents often post from a human's account, so they have to be easy to tell apart.
 
 - Sign every Issue, PR and comment at the bottom: `Posted by AI (model) (nickname)`. If no nickname was given, pick one and keep using it for that user (in the agent's memory or a gitignored file), or per session if that isn't possible. **Why:** Shows what is AI-authored even on a shared account, and tells collaborators when someone runs several agents that don't share context.
 - Apply the `written-and-posted-by-ai` label to every Issue and PR it opens.
