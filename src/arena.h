@@ -46,7 +46,7 @@ enum tool {
 };
 
 enum leap_preview_mode_t {
-  OPTION_ARROW, // leap vector arrow
+  OPTION_ARROW,  // leap vector arrow
   OPTION_SHADOW, // shadow copies of pieces
   OPTION_CURSOR, // mirrored cursor
   OPTION_NOTHING,
