@@ -116,9 +116,12 @@ struct arena {
   bool ui_toolbar_opened;
   bool ui_speedbar_opened;
 
-  // victory animation
+  // first time victory animation
   bool first_time_victory_triggered;
   double first_time_victory_timestamp_ms;
+
+  // bleap preview mode (cycles between options)
+  int bleap_preview_mode;
 };
 
 extern bool ui_hide_all;

@@ -890,3 +890,7 @@ void free_design(struct design *design) {
   free_block_list(&design->design_blocks);
   free(design);
 }
+
+bool is_design_leaping(struct design*) {
+  return design != NULL && (design->leap_dx != 0 || design->leap_dy != 0);
+}
