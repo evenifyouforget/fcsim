@@ -9,6 +9,7 @@
 #include "arena.hpp"
 #include "interval.h"
 #include "stl_compat.h"
+#include <box2d/b2BroadPhase.h>
 #include <box2d/b2World.h>
 
 struct checksum_state_t {
@@ -243,10 +244,16 @@ void apply_leap(b2World *world, design *design) {
 
   for (block *block = design->design_blocks.head; block; block = block->next) {
     if (!block->goal && block->body != NULL) {
-      block->body->m_position.x += design->leap_dx;
-      block->body->m_position.y += design->leap_dy;
+      b2Body *body = block->body;
+      body->m_position.x += design->leap_dx;
+      body->m_position.y += design->leap_dy;
+      body->m_position0 = body->m_position;
+      body->m_rotation0 = body->m_rotation;
+      b2Body_WakeUp(body);
+      b2Body_SynchronizeShapes(body);
     }
   }
+  b2BroadPhase_Commit(world->m_broadPhase);
 }
 
 // apply after step()

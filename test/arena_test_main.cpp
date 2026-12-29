@@ -17,6 +17,8 @@
 #include "../src/interval.h"
 
 extern "C" {
+#include "../include/box2d/b2Shape.h"
+#include "../include/box2d/b2World.h"
 #include "../src/arena.h"
 #include "../src/design_file.h"
 #include "../src/graph.h"
@@ -33,14 +35,14 @@ double time_precise_ms() { return 0; }
 
 // editor internals not exposed in arena.h
 void mouse_down_tool(struct arena *arena, float x, float y);
-void pixel_to_world(struct view *view, int x, int y, float *x_world,
-                    float *y_world);
+void check_apply_leap(b2World *world, design *design);
 
 // X11 key codes, as in arena_key_down_event
 enum {
   KEY_R = 27,
   KEY_H = 43,
   KEY_SHIFT = 50,
+  KEY_B = 56,
   KEY_M = 58,
   KEY_U = 30,
   KEY_CTRL = 37
@@ -1739,6 +1741,378 @@ static int ui_hide_all_blocks_clicks_and_toggles(arena *a) {
   return 0;
 }
 
+static const char BLEAP_TARGET_FILTER_XML[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><retrieveLevel><level>"
+    "<levelBlocks>"
+    // 1. StaticRectangle matching build size: must NOT become leap target
+    "<StaticRectangle><rotation>0</rotation>"
+    "<position><x>50</x><y>0</y></position>"
+    "<width>200</width><height>200</height></StaticRectangle>"
+    // 2. Rotated DynamicRectangle matching build size: must NOT become target
+    "<DynamicRectangle><rotation>0.1</rotation>"
+    "<position><x>150</x><y>0</y></position>"
+    "<width>200</width><height>200</height></DynamicRectangle>"
+    // 3. Wrong-size DynamicRectangle: must NOT become target
+    "<DynamicRectangle><rotation>0</rotation>"
+    "<position><x>250</x><y>0</y></position>"
+    "<width>200</width><height>180</height></DynamicRectangle>"
+    // 4. Zero-offset DynamicRectangle at build center: skipped (keeps physics)
+    "<DynamicRectangle><rotation>0</rotation>"
+    "<position><x>0</x><y>0</y></position>"
+    "<width>200</width><height>200</height></DynamicRectangle>"
+    // 5. First valid leap target at (500, -100)
+    "<DynamicRectangle><rotation>0</rotation>"
+    "<position><x>500</x><y>-100</y></position>"
+    "<width>200</width><height>200</height></DynamicRectangle>"
+    // 6. Second valid DynamicRectangle: remains normal dynamic level block
+    "<DynamicRectangle><rotation>0</rotation>"
+    "<position><x>800</x><y>0</y></position>"
+    "<width>200</width><height>200</height></DynamicRectangle>"
+    "</levelBlocks><playerBlocks></playerBlocks>"
+    "<start><position><x>0</x><y>0</y></position>"
+    "<width>200</width><height>200</height></start>"
+    "<end><position><x>-400</x><y>120</y></position>"
+    "<width>100</width><height>100</height></end>"
+    "</level><levelId>1</levelId></retrieveLevel>";
+
+static const char BLEAP_SIM_XML[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><retrieveLevel><level>"
+    "<levelBlocks>"
+    // Build-area floor: top at y = 40, spans x in [-100, 200]
+    "<StaticRectangle><rotation>0</rotation>"
+    "<position><x>50</x><y>50</y></position>"
+    "<width>300</width><height>20</height></StaticRectangle>"
+    // Landing catch shelf under wheel 2's post-leap pose: top at y = -60
+    "<StaticRectangle><rotation>0</rotation>"
+    "<position><x>600</x><y>-50</y></position>"
+    "<width>120</width><height>20</height></StaticRectangle>"
+    // Leap target at (500, -100) -> leap_dx = 500, leap_dy = -100
+    "<DynamicRectangle><rotation>0</rotation>"
+    "<position><x>500</x><y>-100</y></position>"
+    "<width>200</width><height>200</height></DynamicRectangle>"
+    "</levelBlocks><playerBlocks>"
+    // Wheel 1 rests on build floor at (0, 20); leaps into open air (500, -80)
+    "<NoSpinWheel><rotation>0</rotation>"
+    "<position><x>0</x><y>20</y></position>"
+    "<width>40</width><height>40</height></NoSpinWheel>"
+    // Wheel 2 rests on build floor at (100, 20); leaps onto catch shelf
+    "<NoSpinWheel><rotation>0</rotation>"
+    "<position><x>100</x><y>20</y></position>"
+    "<width>40</width><height>40</height></NoSpinWheel>"
+    // Goal box starts above goal area so wheels settle & sleep before leap
+    "<JointedDynamicRectangle><rotation>0</rotation>"
+    "<position><x>-400</x><y>-140</y></position>"
+    "<width>20</width><height>20</height>"
+    "<goalBlock>true</goalBlock></JointedDynamicRectangle>"
+    "</playerBlocks>"
+    "<start><position><x>0</x><y>0</y></position>"
+    "<width>200</width><height>200</height></start>"
+    "<end><position><x>-400</x><y>120</y></position>"
+    "<width>100</width><height>100</height></end>"
+    "</level><levelId>1</levelId></retrieveLevel>";
+
+static const char BLEAP_FROZEN_WEIGHT_XML[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><retrieveLevel><level>"
+    "<levelBlocks>"
+    "<DynamicRectangle><rotation>0</rotation>"
+    "<position><x>500</x><y>-100</y></position>"
+    "<width>200</width><height>200</height></DynamicRectangle>"
+    "</levelBlocks><playerBlocks>"
+    "<NoSpinWheel id=\"1\"><rotation>0</rotation>"
+    "<position><x>0</x><y>0</y></position>"
+    "<width>40</width><height>40</height></NoSpinWheel>"
+    "<NoSpinWheel id=\"2\"><rotation>0</rotation>"
+    "<position><x>0</x><y>100</y></position>"
+    "<width>40</width><height>40</height></NoSpinWheel>"
+    "<SolidRod id=\"3\"><rotation>1.5707963267948966</rotation>"
+    "<position><x>0</x><y>50</y></position>"
+    "<width>100</width><height>8</height>"
+    "<joints><jointedTo>1</jointedTo><jointedTo>2</jointedTo></joints>"
+    "</SolidRod>"
+    "<JointedDynamicRectangle id=\"4\"><rotation>0</rotation>"
+    "<position><x>-400</x><y>0</y></position>"
+    "<width>20</width><height>20</height>"
+    "<goalBlock>true</goalBlock></JointedDynamicRectangle>"
+    "</playerBlocks>"
+    "<start><position><x>0</x><y>0</y></position>"
+    "<width>200</width><height>200</height></start>"
+    "<end><position><x>-400</x><y>0</y></position>"
+    "<width>100</width><height>100</height></end>"
+    "</level><levelId>1</levelId></retrieveLevel>";
+
+static int check_leap_metadata(design *d, const char *label) {
+  if (!is_design_leaping(d) || d->leap_dx != 500.0 || d->leap_dy != -100.0) {
+    printf("%s: unexpected leap offset (%g, %g)\n", label, d->leap_dx,
+           d->leap_dy);
+    return 1;
+  }
+  int target_count = 0;
+  int idx = 0;
+  int target_idx = -1;
+  for (block *b = d->level_blocks.head; b != nullptr; b = b->next, idx++) {
+    if (b->is_leap_target) {
+      target_count++;
+      target_idx = idx;
+    }
+  }
+  if (target_count != 1 || target_idx != 4) {
+    printf(
+        "%s: expected only level block #4 as leap target (count=%d idx=%d)\n",
+        label, target_count, target_idx);
+    return 1;
+  }
+  b2World *w = gen_world(d);
+  idx = 0;
+  int body_mismatch = 0;
+  for (block *b = d->level_blocks.head; b != nullptr; b = b->next, idx++) {
+    bool want_body = idx != 4;
+    if ((b->body != nullptr) != want_body) {
+      printf("%s: level block #%d body presence=%d want=%d\n", label, idx,
+             b->body != nullptr, want_body);
+      body_mismatch = 1;
+    }
+  }
+  free_world(w, d);
+  return body_mismatch;
+}
+
+// #270 QA: verify leap target selection/resets, .fcd & XML preservation,
+// leap_preview_mode initialization & cycling, sleeping-body wake, and
+// immediate shape/broadphase synchronization on leap.
+static int bleap_target_and_apply_leap(arena *a) {
+  // 1. Target detection, gen_world omission, clean_copy, XML, .fcd round-trip
+  design *filtered = load_xml_design(BLEAP_TARGET_FILTER_XML,
+                                     sizeof(BLEAP_TARGET_FILTER_XML) - 1);
+  if (check_leap_metadata(filtered, "xml")) {
+    free_design(filtered);
+    return 1;
+  }
+
+  design *copied = clean_copy_design(filtered);
+  if (check_leap_metadata(copied, "clean_copy")) {
+    free_design(copied);
+    free_design(filtered);
+    return 1;
+  }
+  free_design(copied);
+
+  design *xml_rt = save_and_load(filtered);
+  if (check_leap_metadata(xml_rt, "xml_roundtrip")) {
+    free_design(xml_rt);
+    free_design(filtered);
+    return 1;
+  }
+  free_design(xml_rt);
+
+  size_t fcd_len = 0;
+  char fcd_err[FCD_ERR_MAX] = {0};
+  uint8_t *fcd_bytes = design_to_fcd(filtered, &fcd_len, fcd_err);
+  if (!fcd_bytes) {
+    printf("design_to_fcd failed: %s\n", fcd_err);
+    free_design(filtered);
+    return 1;
+  }
+  design *fcd_rt = design_from_fcd(fcd_bytes, fcd_len, fcd_err);
+  free(fcd_bytes);
+  if (!fcd_rt) {
+    printf("design_from_fcd failed: %s\n", fcd_err);
+    free_design(filtered);
+    return 1;
+  }
+  if (check_leap_metadata(fcd_rt, "fcd_roundtrip")) {
+    free_design(fcd_rt);
+    free_design(filtered);
+    return 1;
+  }
+  free_design(fcd_rt);
+  free_design(filtered);
+
+  // Verify set_leap_attributes resets stale leap_dx/leap_dy on non-leap XML
+  design stale = {};
+  stale.leap_dx = 123.0;
+  stale.leap_dy = -456.0;
+  std::vector<char> non_leap_xml(LEVEL_XML, LEVEL_XML + strlen(LEVEL_XML));
+  xml_level lvl;
+  xml_parse(non_leap_xml.data(), (int)non_leap_xml.size(), &lvl);
+  convert_xml(&lvl, &stale);
+  xml_free(&lvl);
+  bool stale_failed =
+      stale.leap_dx != 0.0 || stale.leap_dy != 0.0 || is_design_leaping(&stale);
+  // free_design expects heap-allocated struct design, free lists cleanly
+  // instead
+  design *stale_heap = (design *)calloc(1, sizeof(design));
+  *stale_heap = stale;
+  free_design(stale_heap);
+  if (stale_failed) {
+    printf("expected convert_xml/set_leap_attributes to reset stale leap "
+           "vector\n");
+    return 1;
+  }
+
+  // 2. arena_init initializes leap_preview_mode and KEY_B cycles all 4 modes
+  a->leap_preview_mode = (leap_preview_mode_t)99;
+  std::vector<char> sim_xml(BLEAP_SIM_XML,
+                            BLEAP_SIM_XML + sizeof(BLEAP_SIM_XML) - 1);
+  arena_init(a, 800, 800, sim_xml.data(), (int)sim_xml.size());
+  if (a->leap_preview_mode != OPTION_ARROW) {
+    printf(
+        "expected arena_init to initialize leap_preview_mode=OPTION_ARROW\n");
+    return 1;
+  }
+  const leap_preview_mode_t cycle[4] = {OPTION_SHADOW, OPTION_CURSOR,
+                                        OPTION_NOTHING, OPTION_ARROW};
+  for (int i = 0; i < 4; i++) {
+    press(a, KEY_B);
+    if (a->leap_preview_mode != cycle[i]) {
+      printf("KEY_B step %d gave mode %d want %d\n", i,
+             (int)a->leap_preview_mode, (int)cycle[i]);
+      return 1;
+    }
+  }
+
+  // 3. apply_leap simulation: wake sleeping bodies, sync shapes/broadphase,
+  //    avoid phantom contact torque, collide at landing spot, and leap once
+  block *wheel1 = a->design.design_blocks.head;
+  block *wheel2 = wheel1 ? wheel1->next : nullptr;
+  block *goal = wheel2 ? wheel2->next : nullptr;
+  if (!wheel1 || !wheel2 || !goal || !goal->goal) {
+    printf("unexpected BLEAP_SIM_XML block layout\n");
+    return 1;
+  }
+
+  start_stop(a);
+  bool saw_sleeping_wheels = false;
+  bool leaped = false;
+  for (int t = 0; t < 180; t++) {
+    a->single_ticks_remaining = 1;
+    tick_func(a);
+    if (a->world->design_has_leaped) {
+      leaped = true;
+      break;
+    }
+    if (b2Body_IsSleeping(wheel1->body) && b2Body_IsSleeping(wheel2->body)) {
+      saw_sleeping_wheels = true;
+    }
+  }
+  if (!saw_sleeping_wheels) {
+    printf("wheels did not fall asleep before leap trigger\n");
+    return 1;
+  }
+  if (!leaped) {
+    printf("expected goal entering goal_area to trigger leap\n");
+    return 1;
+  }
+
+  if (b2Body_IsSleeping(wheel1->body) || b2Body_IsSleeping(wheel2->body)) {
+    printf("expected sleeping player pieces to wake up on leap\n");
+    return 1;
+  }
+  if (fabs(wheel1->body->m_position.x - 500.0) > 1.0 ||
+      fabs(wheel1->body->m_position.y - (-80.0)) > 1.0) {
+    printf("unexpected wheel1 post-leap pos (%g, %g)\n",
+           wheel1->body->m_position.x, wheel1->body->m_position.y);
+    return 1;
+  }
+  if (fabs(goal->body->m_position.x - (-400.0)) > 1.0) {
+    printf("goal block should not leap (x=%g)\n", goal->body->m_position.x);
+    return 1;
+  }
+  if (fabs(wheel1->body->m_shapeList->m_position.x -
+           wheel1->body->m_position.x) > 1e-9 ||
+      fabs(wheel1->body->m_shapeList->m_position.y -
+           wheel1->body->m_position.y) > 1e-9) {
+    printf("shape position was not synchronized immediately on leap\n");
+    return 1;
+  }
+
+  double y1_after_leap = wheel1->body->m_position.y;
+  for (int i = 0; i < 10; i++) {
+    a->single_ticks_remaining = 1;
+    tick_func(a);
+  }
+  double w1_fall = wheel1->body->m_position.y - y1_after_leap;
+  if (w1_fall <= 15.0) {
+    printf("expected woken wheel1 to fall in open air (dy=%g)\n", w1_fall);
+    return 1;
+  }
+  if (fabs(wheel1->body->m_angularVelocity) > 0.01) {
+    printf("unexpected post-leap angular velocity %g (stale contact?)\n",
+           wheel1->body->m_angularVelocity);
+    return 1;
+  }
+  if (fabs(wheel2->body->m_position.y - (-80.0)) > 1.0) {
+    printf("expected wheel2 to be caught by landing shelf (y=%g)\n",
+           wheel2->body->m_position.y);
+    return 1;
+  }
+  if (fabs(wheel1->body->m_position.x - 500.0) > 1.0) {
+    printf("design leaped more than once (x=%g)\n", wheel1->body->m_position.x);
+    return 1;
+  }
+
+  // 4. Frozen (physics-barrier) counterweight stays attached & leaps with
+  //    the rest of the contraption while preserving its frozen state
+  design *fd = load_xml_design(BLEAP_FROZEN_WEIGHT_XML,
+                               sizeof(BLEAP_FROZEN_WEIGHT_XML) - 1);
+  b2World *fw = gen_world(fd);
+  block *w_top = fd->design_blocks.head;
+  block *w_weight = w_top ? w_top->next : nullptr;
+  block *rod = w_weight ? w_weight->next : nullptr;
+  block *f_goal = rod ? rod->next : nullptr;
+  if (!w_top || !w_weight || !rod || !f_goal || !f_goal->goal) {
+    printf("unexpected BLEAP_FROZEN_WEIGHT_XML layout\n");
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  int joints_before = fw->m_jointCount;
+  if (joints_before < 2) {
+    printf("expected counterweight to be jointed (joints=%d)\n", joints_before);
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  b2Body_Freeze(w_weight->body);
+  if (!b2Body_IsFrozen(w_weight->body) ||
+      w_weight->body->m_shapeList->m_proxyId != b2_nullProxy) {
+    printf("expected b2Body_Freeze to freeze weight and drop proxy\n");
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  step(fw);
+  check_apply_leap(fw, fd);
+  if (!fw->design_has_leaped || fabs(w_top->body->m_position.x - 500.0) > 1.0 ||
+      fabs(w_weight->body->m_position.x - 500.0) > 1.0 ||
+      !b2Body_IsFrozen(w_weight->body) ||
+      w_weight->body->m_shapeList->m_proxyId != b2_nullProxy) {
+    printf("expected frozen weight to leap with contraption and stay frozen\n");
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  for (int i = 0; i < 5; i++) {
+    step(fw);
+  }
+  if (fw->m_jointCount != joints_before ||
+      fabs(w_top->body->m_position.x - 500.0) > 5.0 ||
+      fabs(w_weight->body->m_position.x - 500.0) > 5.0 ||
+      fabs((w_weight->body->m_position.y - w_top->body->m_position.y) - 100.0) >
+          5.0) {
+    printf("expected frozen weight to stay attached across post-leap steps "
+           "(joints=%d->%d, top=(%g,%g), weight=(%g,%g))\n",
+           joints_before, fw->m_jointCount, w_top->body->m_position.x,
+           w_top->body->m_position.y, w_weight->body->m_position.x,
+           w_weight->body->m_position.y);
+    free_world(fw, fd);
+    free_design(fd);
+    return 1;
+  }
+  free_world(fw, fd);
+  free_design(fd);
+  return 0;
+}
+
 struct scenario {
   const char *name;
   int (*fn)(arena *);
@@ -1769,6 +2143,7 @@ static const scenario SCENARIOS[] = {
     {"fcd_writer_rejects_bad_designs", fcd_writer_rejects_bad_designs},
     {"ui_hide_all_blocks_clicks_and_toggles",
      ui_hide_all_blocks_clicks_and_toggles},
+    {"bleap_target_and_apply_leap", bleap_target_and_apply_leap},
 };
 
 int main(int argc, char **argv) {

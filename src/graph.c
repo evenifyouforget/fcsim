@@ -690,11 +690,19 @@ void set_area(struct area *area, struct xml_zone *xml_zone, double expand) {
 }
 
 void set_leap_attributes(struct design *design) {
+  design->leap_dx = 0;
+  design->leap_dy = 0;
+  for (struct block *block = design->level_blocks.head; block;
+       block = block->next) {
+    block->is_leap_target = false;
+  }
   for (struct block *block = design->level_blocks.head; block;
        block = block->next) {
     if (block->type_id == FCSIM_DYN_RECT && block->shape.rect.angle == 0 &&
         block->shape.rect.w == design->build_area.w &&
-        block->shape.rect.h == design->build_area.h) {
+        block->shape.rect.h == design->build_area.h &&
+        (block->shape.rect.x != design->build_area.x ||
+         block->shape.rect.y != design->build_area.y)) {
       block->is_leap_target = true;
       design->leap_dx = block->shape.rect.x - design->build_area.x;
       design->leap_dy = block->shape.rect.y - design->build_area.y;
@@ -768,7 +776,7 @@ static void free_block_list(struct block_list *list) {
   }
 }
 
-static bool is_design_piece(struct block *block) {
+bool is_design_piece(struct block *block) {
   if (block->goal)
     return false;
   switch (block->type_id) {

@@ -322,7 +322,10 @@ static void block_graphics_add_rect_single(struct block_graphics *graphics,
 
 static void block_graphics_add_rect(struct block_graphics *graphics,
                                     struct shell shell, int type_id,
-                                    int z_offset, color overlay) {
+                                    int z_offset, color overlay,
+                                    int color_type_id = -1) {
+  if (color_type_id < 0)
+    color_type_id = type_id;
   const double CLAMP_ANGLE = 571.90948929350191576662;
   if (type_id == FCSIM_GOAL_RECT && std::abs(shell.angle) >= CLAMP_ANGLE) {
     struct shell shell_copy = shell;
@@ -334,8 +337,8 @@ static void block_graphics_add_rect(struct block_graphics *graphics,
   }
   if (graphics->simple_graphics) {
     block_graphics_add_rect_single(
-        graphics, shell, alpha_over(get_color_by_type(type_id, 1), overlay),
-        z_offset + 1);
+        graphics, shell,
+        alpha_over(get_color_by_type(color_type_id, 1), overlay), z_offset + 1);
     return;
   }
   float w = shell.rect.w;
@@ -357,12 +360,12 @@ static void block_graphics_add_rect(struct block_graphics *graphics,
   shell.rect.w = ow;
   shell.rect.h = oh;
   block_graphics_add_rect_single(
-      graphics, shell, alpha_over(get_color_by_type(type_id, 0), overlay),
+      graphics, shell, alpha_over(get_color_by_type(color_type_id, 0), overlay),
       z_offset);
   shell.rect.w = iw;
   shell.rect.h = ih;
   block_graphics_add_rect_single(
-      graphics, shell, alpha_over(get_color_by_type(type_id, 1), overlay),
+      graphics, shell, alpha_over(get_color_by_type(color_type_id, 1), overlay),
       z_offset + 1);
 }
 
@@ -520,17 +523,14 @@ static void block_graphics_add_block(struct block_graphics *graphics,
     block_graphics_add_joint(graphics, *it, color{0, 0, 0, 0}, joint_type);
   }
 
-  // do we really not have a is_design_piece()
-  if (is_leap_shadow_enabled &&
-      (block->type_id == FCSIM_ROD || block->type_id == FCSIM_SOLID_ROD ||
-       block->type_id == FCSIM_WHEEL || block->type_id == FCSIM_CW_WHEEL ||
-       block->type_id == FCSIM_CCW_WHEEL)) {
+  if (is_leap_shadow_enabled && is_design_piece(block)) {
     shell.x += leap_dx;
     shell.y += leap_dy;
     if (shell.type == SHELL_CIRC) {
       block_graphics_add_circ(graphics, shell, FCSIM_LEAP_VECTOR, overlay);
     } else {
-      block_graphics_add_rect(graphics, shell, FCSIM_LEAP_VECTOR, 2, overlay);
+      block_graphics_add_rect(graphics, shell, block->type_id, 2, overlay,
+                              FCSIM_LEAP_VECTOR);
     }
   }
 }
@@ -624,7 +624,7 @@ void draw_leap_cursor(block_graphics *graphics, arena *arena, design *design) {
 
   pixel_to_world(&arena->view, x, y, &x_world, &y_world);
 
-  if (!inside_area(&arena->design.build_area, x_world, y_world))
+  if (!inside_area(&design->build_area, x_world, y_world))
     return;
 
   draw_leap_cursor_single(graphics, x_world, y_world);
@@ -652,8 +652,8 @@ void block_graphics_reset(arena *arena, struct design *design) {
 
   struct block *block;
   for (block = design->level_blocks.head; block; block = block->next)
-    block_graphics_add_block(graphics, block, is_leap_shadow_enabled,
-                             design->leap_dx, design->leap_dy);
+    block_graphics_add_block(graphics, block, false, design->leap_dx,
+                             design->leap_dy);
 
   for (block = design->design_blocks.head; block; block = block->next)
     block_graphics_add_block(graphics, block, is_leap_shadow_enabled,

@@ -335,6 +335,8 @@ bool share_block(struct design *design, struct joint *j1, struct joint *j2);
 // deep copy, except all b2body are set to nullptr
 struct design *clean_copy_design(struct design *);
 
+void set_leap_attributes(struct design *design);
 bool is_design_leaping(struct design *);
+bool is_design_piece(struct block *block);
 
 #endif
